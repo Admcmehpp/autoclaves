@@ -128,12 +128,14 @@ const MOTIVOS={VALIDACAO:'Validação do dia',IMPLANTAVEL:'Carga com implantáve
 const $=i=>document.getElementById(i),root=$('root');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const msg=(t,c='e')=>{const x=$('msg');if(x){x.className=c;x.textContent=t}};
-let ME,OFF=0,CAT=[],EST={},A=AUTOS[0],itens=[],boot=false,SETORES=[],CATP=[],PAR={},PAB=0,VIEW='',IND={per:'MES',de:'',ate:'',auto:'TODAS',rows:[],R:null,ini:0,fim:0},CADS=[],FS='TODOS',FB='';
+let ME,OFF=0,CAT=[],EST={},A=AUTOS[0],itens=[],boot=false,SETORES=[],CATP=[],PAR={},PAB=0,SPEND=0,SOLS=[],VIEW='',IND={per:'MES',de:'',ate:'',auto:'TODAS',rows:[],R:null,ini:0,fim:0},CADS=[],FS='TODOS',FB='';
 const now=()=>Date.now()+OFF;
 const L=(ts,min)=>ts?Math.round((ts.toMillis()+min*6e4-now())/6e4):null;
 const fmt=m=>{const a=Math.abs(m),h=Math.floor(a/60),mm=a%60;return(m<0?'vencido há ':'')+h+'h'+(mm<10?'0':'')+mm};
 
 const SESS=2*60*60*1000,KS='cmeLoginT';let TS=0,AVISO='';
+const verDe=async m=>{try{const x=await getDoc(doc(db,'acessos',m));return x.exists()?(+x.data().ver||0):0}catch(e){return 0}};
+const emailDe=async m=>{const v=await verDe(m);return m+(v?'v'+v:'')+MAIL};
 const marca=()=>{try{localStorage.setItem(KS,String(Date.now()))}catch(e){}};
 const entra=async(...a)=>{const r=await signInWithEmailAndPassword(...a);marca();return r};
 const cria=async(...a)=>{const r=await createUserWithEmailAndPassword(...a);marca();return r};
@@ -147,6 +149,40 @@ function iniciaVigia(){clearInterval(TS);TS=setInterval(vigia,20000)}
 onAuthStateChanged(auth,u=>{if(boot)return;u?start(u):login()});
 $('sair').onclick=()=>signOut(auth);
 
+function telaPedido(){
+  root.innerHTML=`<div class="card login"><img src="${LOGO}" alt="Complexo Pequeno Príncipe" style="height:64px;display:block;margin:0 auto 10px"><h2 style="text-align:center;font-size:18px">Primeiro acesso ou esqueci meu PIN</h2>
+  <p style="text-align:center;color:var(--mut);margin:0 0 8px">Envie o pedido. O enfermeiro (nível 2) precisa aprovar. Só depois da aprovação você cria o seu PIN na tela de entrada.</p>
+  <label for="pm">Matrícula</label><input id="pm" inputmode="numeric" autocomplete="off">
+  <label for="pn">Nome e último nome</label><input id="pn" maxlength="40" autocomplete="off">
+  <label for="pt">O que você precisa?</label><select id="pt"><option value="NOVO">Primeiro acesso (nunca entrei)</option><option value="TROCA_PIN">Esqueci meu PIN</option></select>
+  <button class="btn" id="pe" style="margin-top:12px;width:100%">Enviar pedido</button>
+  <button class="btn sec" id="pv" style="margin-top:8px;width:100%">Ver a situação do meu pedido</button>
+  <button class="btn sec" id="pb" style="margin-top:8px;width:100%">Voltar para a entrada</button><div id="msg"></div></div>`;
+  $('pm').focus();$('pb').onclick=login;$('pe').onclick=enviaPedido;$('pv').onclick=veSituacao}
+const validoPend=d=>!(d&&d.ate&&Date.now()>d.ate);
+async function enviaPedido(){
+  const m=$('pm').value.trim(),n=doisNomes($('pn').value),t=$('pt').value;
+  if(!/^\d{1,12}$/.test(m))return msg('Informe a matrícula (só números).');
+  if(n.length<2)return msg('Informe o nome e o último nome.');
+  try{
+    const ps=await getDoc(doc(db,'pendentes',m));
+    if(ps.exists()&&validoPend(ps.data()))return msg('Sua matrícula já está liberada. Volte para a entrada, digite a matrícula e crie o seu PIN.','o');
+    const ss=await getDoc(doc(db,'solicitacoes',m));
+    if(ss.exists()&&ss.data().status==='PENDENTE')return msg('Já existe um pedido desta matrícula aguardando o enfermeiro.','o');
+    await setDoc(doc(db,'solicitacoes',m),{tipo:t,nome:n,status:'PENDENTE',em:serverTimestamp()});
+    msg('Pedido enviado! Avise o enfermeiro responsável. Depois da aprovação, volte para a entrada, digite a matrícula e crie o seu PIN.','o')
+  }catch(e){msg('Não foi possível enviar: '+(e.code||e.message))}}
+async function veSituacao(){
+  const m=$('pm').value.trim();if(!/^\d{1,12}$/.test(m))return msg('Informe a matrícula (só números).');
+  try{
+    const ps=await getDoc(doc(db,'pendentes',m)),ss=await getDoc(doc(db,'solicitacoes',m));
+    if(ps.exists()&&validoPend(ps.data()))return msg('Liberado! Volte para a entrada, digite a matrícula e crie o seu PIN.','o');
+    if(!ss.exists())return msg('Nenhum pedido encontrado para esta matrícula.');
+    const x=ss.data();
+    if(x.status==='PENDENTE')return msg('Pedido aguardando a aprovação do enfermeiro.','o');
+    if(x.status==='RECUSADA')return msg('Pedido recusado. Fale com o enfermeiro responsável.');
+    return msg(ps.exists()?'O prazo para criar o PIN acabou. Envie um novo pedido.':'Pedido aprovado e PIN já criado. Volte para a entrada e entre com a matrícula e o PIN.','o')
+  }catch(e){msg('Não foi possível consultar: '+(e.code||e.message))}}
 async function login(){
   ME=null;clearInterval(TS);{const b=$('sessAv');if(b)b.style.display='none'}$('usr').textContent='';$('sair').className='h';
   const s=await getDoc(doc(db,'config','setup')).catch(()=>null),first=!(s&&s.exists());
@@ -155,38 +191,42 @@ async function login(){
   ${first?'<label for="n">Primeiro nome</label><input id="n" maxlength="20">':''}
   <label for="p">PIN (6 dígitos)</label><input id="p" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password">
   <div id="p2box" class="h"><label for="p2">Repita o PIN</label><input id="p2" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></div>
-  <button class="btn" id="go" style="margin-top:12px;width:100%">${first?'Criar administrador':'Entrar'}</button><div id="msg"></div></div>`;
+  <button class="btn" id="go" style="margin-top:12px;width:100%">${first?'Criar administrador':'Entrar'}</button>
+  ${first?'':'<div style="text-align:center;margin-top:12px"><a href="#" id="lkAc" style="color:var(--ac,#0b5cad);font-weight:600">Primeiro acesso ou esqueci meu PIN</a></div>'}<div id="msg"></div></div>`;
   $('m').focus();if(AVISO){msg(AVISO,'o');AVISO=''}
+  if($('lkAc'))$('lkAc').onclick=ev=>{ev.preventDefault();telaPedido()};
   $('p').addEventListener('keydown',e=>{if(e.key==='Enter')$('go').click()});
   $('go').onclick=async()=>{
     const m=$('m').value.trim(),p=$('p').value;
     if(!/^\d{1,12}$/.test(m))return msg('Informe a matrícula (só números).');
     if(!/^\d{6}$/.test(p))return msg('O PIN tem 6 dígitos.');
+    const em=await emailDe(m);
     if(!first){
-      let pend=false;try{pend=(await getDoc(doc(db,'pendentes',m))).exists()}catch(e){}
+      let pend=false,pd={};try{const ps=await getDoc(doc(db,'pendentes',m));pend=ps.exists();pd=pend?(ps.data()||{}):{}}catch(e){}
+      if(pend&&pd.ate&&Date.now()>pd.ate)return msg('O prazo para criar o PIN acabou. Toque em "Primeiro acesso ou esqueci meu PIN" e peça de novo.');
       if(pend){
-        if($('p2box').className==='h'){$('p2box').className='';$('p2').focus();return msg('Primeiro acesso! Crie o seu PIN: os 6 números digitados acima serão o seu PIN. Repita-os no campo abaixo e clique em Entrar.','o')}
+        if($('p2box').className==='h'){$('p2box').className='';$('p2').focus();return msg('Liberado! Crie o seu PIN: os 6 números digitados acima serão o seu PIN. Repita-os no campo abaixo e clique em Entrar.','o')}
         if($('p2').value!==p)return msg('Os dois PINs não são iguais.');
-        try{boot=true;await cria(auth,m+MAIL,p);await deleteDoc(doc(db,'pendentes',m)).catch(()=>{});boot=false;return start(auth.currentUser)}
+        try{boot=true;await cria(auth,em,p);await deleteDoc(doc(db,'pendentes',m)).catch(()=>{});boot=false;return start(auth.currentUser)}
         catch(e){boot=false;
-          if(e.code==='auth/email-already-in-use'){try{await entra(auth,m+MAIL,p);await deleteDoc(doc(db,'pendentes',m)).catch(()=>{});return}catch(e2){return msg('Esta matrícula já tem PIN. Use o PIN que você já criou. Se esqueceu, procure o administrador.')}}
+          if(e.code==='auth/email-already-in-use'){try{await entra(auth,em,p);await deleteDoc(doc(db,'pendentes',m)).catch(()=>{});return}catch(e2){return msg('Esta matrícula já teve acesso antes. Toque em "Primeiro acesso ou esqueci meu PIN", escolha "Esqueci meu PIN" e peça a troca ao enfermeiro.')}}
           return msg('Não foi possível criar o PIN: '+(e.code||e.message))}
       }
     }
     try{
       if(first){
         const n=($('n').value.trim().split(/\s+/)[0]||'');if(!n)return msg('Informe o primeiro nome.');
-        boot=true;await cria(auth,m+MAIL,p);
+        boot=true;await cria(auth,em,p);
         await setDoc(doc(db,'colaboradores',m),{nome:n,perfil:'ADMIN',ativo:true});
         await setDoc(doc(db,'config','setup'),{ok:true});boot=false;start(auth.currentUser);
-      }else await entra(auth,m+MAIL,p);
+      }else await entra(auth,em,p);
     }catch(e){boot=false;msg(first?'Não foi possível criar: '+e.code:'Matrícula ou PIN incorretos.')}
   };
 }
 
 async function start(u){
   if(!loginT()||Date.now()-loginT()>SESS){AVISO='Sessão de 2 horas encerrada. Entre novamente.';return signOut(auth)}
-  const m=u.email.split('@')[0],s=await getDoc(doc(db,'colaboradores',m)).catch(()=>null);
+  const m=u.email.split('@')[0].split('v')[0],s=await getDoc(doc(db,'colaboradores',m)).catch(()=>null);
   if(!s||!s.exists()||s.data().ativo===false){await signOut(auth);await login();return msg('Matrícula sem acesso. Procure o administrador.')}
   ME={mat:m,...s.data()};
   try{const r=doc(db,'ping',m);await setDoc(r,{t:serverTimestamp()});OFF=(await getDoc(r)).data().t.toMillis()-Date.now()}catch(e){OFF=0}
@@ -199,12 +239,14 @@ async function loadEst(){for(const a of AUTOS){const s=await getDoc(doc(db,'esta
 async function contaAb(){
   if(!ME||ME.perfil==='OPERADOR'){PAB=0;return}
   try{PAB=(await getDocs(query(collection(db,'abortos'),where('status','==','PENDENTE')))).docs.length}catch(e){PAB=0}
+  try{SPEND=(await getDocs(query(collection(db,'solicitacoes'),where('status','==','PENDENTE')))).docs.length}catch(e){SPEND=0}
   avisoN2();
 }
 function avisoN2(){
   const a=$('abAviso');if(!a)return;const t=[];
   if(ME&&ME.perfil!=='OPERADOR'){
     if(PAB)t.push('Há '+PAB+' ciclo(s) abortado(s) aguardando a sua revisão. Abra a aba Indicadores, seção "Ciclos abortados".');
+    if(SPEND)t.push('Há '+SPEND+' pedido(s) de acesso (primeiro acesso ou PIN esquecido) aguardando a sua aprovação. Abra a aba Acessos.');
     if(CATP.length)t.push('Há '+CATP.length+' item(ns) aguardando aprovação de cadastro. Abra a aba Cadastro.')}
   a.style.display=t.length?'block':'none';a.textContent=t.join(' ')}
 
@@ -536,7 +578,7 @@ async function addLote(){
   for(let i=0;i<un.length;i++){const o=un[i];x.textContent='Cadastrando '+(i+1)+' de '+un.length+'…';
     try{const ex=await getDoc(doc(db,'colaboradores',o.m));
       if(ex.exists()){jaTem.push(o.m);continue}
-      await setDoc(doc(db,'colaboradores',o.m),{nome:o.n,perfil:'OPERADOR',ativo:true});
+      {const v=await verDe(o.m);await setDoc(doc(db,'colaboradores',o.m),{nome:o.n,perfil:'OPERADOR',ativo:true,...(v?{ver:v}:{})})}
       await setDoc(doc(db,'pendentes',o.m),{t:serverTimestamp()});novos++}
     catch(e){erros.push(o.m+' ('+(e.code||e.message)+')')}}
   x.textContent='Cadastrados: '+novos+'.'+(jaTem.length?'\nJá existiam (não alterados): '+jaTem.join(', ')+'.':'')+(ruins.length?'\nLinhas ignoradas: '+ruins.join('; ')+'.':'')+(erros.length?'\nErros: '+erros.join('; ')+'.':'')+(novos?'\nCada um cria o PIN no primeiro acesso, digitando a matrícula na tela de login.':'');
@@ -589,8 +631,8 @@ async function addColab(){
   if(!/^\d{1,12}$/.test(m)||!n)return x.textContent='Informe matrícula (números), nome e último nome.';
   try{
     const ex=await getDoc(doc(db,'colaboradores',m));
-    await setDoc(doc(db,'colaboradores',m),{nome:n,perfil:$('cp').value,ativo:true});
-    if(!ex.exists())await setDoc(doc(db,'pendentes',m),{t:serverTimestamp()});
+    if(ex.exists())await setDoc(doc(db,'colaboradores',m),{nome:n,perfil:$('cp').value,ativo:true},{merge:true});
+    else{const v=await verDe(m);await setDoc(doc(db,'colaboradores',m),{nome:n,perfil:$('cp').value,ativo:true,...(v?{ver:v}:{})});await setDoc(doc(db,'pendentes',m),{t:serverTimestamp()})}
     x.textContent=ex.exists()?'Dados do colaborador atualizados.':'Colaborador cadastrado. No primeiro acesso, ele digita a matrícula na tela de login e cria o próprio PIN.';
     $('cm').value='';$('cn').value='';carregaCols();
   }catch(e){x.textContent='Erro: '+(e.code||e.message)}
@@ -600,8 +642,50 @@ const STATUS={APROVADO:['ok','Aprovado'],PENDENTE:['pe','Pendente'],RECUSADO:['r
 const stOf=c=>c.status||'APROVADO';
 const CURTO={RAPIDO:'Rápido',SEMLUMEN:'Sem lúmen',COMLUMEN:'Com lúmen',FLEXIVEL:'Flexível'};
 const dtc=ts=>ts&&ts.toDate?ts.toDate().toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'}):'';
-function tabsHtml(){return `<div id="tabs">${AUTOS.map(a=>`<button class="${!VIEW&&a.id===A.id?'on':''}" data-a="${a.id}">${a.nome}<small>${a.tipo==='VAPOR'?'Vapor':'Peróxido de hidrogênio'}</small></button>`).join('')}${ME.perfil!=='OPERADOR'?`<button class="${VIEW==='CAD'?'on':''}" data-a="CAD">Cadastro<small>Itens e aprovações</small></button><button class="${VIEW==='IND'?'on':''}" data-a="IND">Indicadores<small>Painel e Excel</small></button>`:''}</div>`}
-function bindTabs(){document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{if(b.dataset.a==='CAD'){VIEW='CAD';return renderCad()}if(b.dataset.a==='IND')return renderInd();VIEW='';A=AUTOS.find(a=>a.id===b.dataset.a);itens=[];render()})}
+function tabsHtml(){return `<div id="tabs">${AUTOS.map(a=>`<button class="${!VIEW&&a.id===A.id?'on':''}" data-a="${a.id}">${a.nome}<small>${a.tipo==='VAPOR'?'Vapor':'Peróxido de hidrogênio'}</small></button>`).join('')}${ME.perfil!=='OPERADOR'?`<button class="${VIEW==='CAD'?'on':''}" data-a="CAD">Cadastro<small>Itens e aprovações</small></button><button class="${VIEW==='ACE'?'on':''}" data-a="ACE">Acessos${SPEND?' ('+SPEND+')':''}<small>Pedidos de PIN</small></button><button class="${VIEW==='IND'?'on':''}" data-a="IND">Indicadores<small>Painel e Excel</small></button>`:''}</div>`}
+function bindTabs(){document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{if(b.dataset.a==='CAD'){VIEW='CAD';return renderCad()}if(b.dataset.a==='ACE')return renderAce();if(b.dataset.a==='IND')return renderInd();VIEW='';A=AUTOS.find(a=>a.id===b.dataset.a);itens=[];render()})}
+async function renderAce(){
+  VIEW='ACE';
+  try{SOLS=(await getDocs(collection(db,'solicitacoes'))).docs.map(d=>({id:d.id,...d.data()}))}catch(e){SOLS=[]}
+  SOLS.sort((a,b)=>((a.status==='PENDENTE'?0:1)-(b.status==='PENDENTE'?0:1))||(tm(b.em)-tm(a.em)));
+  const base={};
+  for(const q of SOLS.filter(q=>q.status==='PENDENTE')){try{const c=await getDoc(doc(db,'colaboradores',q.id));base[q.id]=c.exists()?c.data():null}catch(e){base[q.id]=undefined}}
+  SPEND=SOLS.filter(q=>q.status==='PENDENTE').length;
+  const TP={NOVO:'Primeiro acesso',TROCA_PIN:'Esqueci o PIN'},SD={PENDENTE:'Pendente',APROVADA:'Aprovado',RECUSADA:'Recusado'};
+  root.innerHTML=`${tabsHtml()}<div class="card"><h2>Pedidos de acesso</h2>
+   <p style="margin:0 0 8px;color:var(--mut)">Aprove só quando você tiver certeza de que quem pediu é a própria pessoa. Depois de aprovado, <b>quem criar o PIN primeiro com essa matrícula fica com o acesso</b> (prazo de 24 horas). Na troca de PIN, o PIN antigo deixa de valer na hora.</p>
+   <div class="tw"><table><tr><th>Matrícula</th><th>Nome informado</th><th>Pedido</th><th>Situação na base</th><th>Data</th><th>Status</th><th></th></tr>${SOLS.length?SOLS.map(q=>{const b=base[q.id],pend=q.status==='PENDENTE';
+    const sit=!pend?'—':b===null?'Não cadastrada (aprovar cadastra como Operador)':b===undefined?'Não foi possível consultar':(b.ativo===false?'Cadastrada e <b>SUSPENSA</b>':'Cadastrada: '+esc(b.nome)+' (aprovar libera um PIN novo)');
+    return `<tr><td>${esc(q.id)}</td><td>${esc(q.nome)}</td><td>${TP[q.tipo]||esc(q.tipo)}</td><td>${sit}</td><td>${dtc(q.em)}</td><td>${SD[q.status]||esc(q.status)}${q.decididoPor?'<span class="sub">por '+esc(q.decididoPor)+'</span>':''}</td><td>${pend?`<button class="btn mini" data-sa="ok" data-m="${esc(q.id)}">Aprovar</button><button class="btn mini sec" data-sa="no" data-m="${esc(q.id)}">Recusar</button>`:''}</td></tr>`}).join(''):'<tr><td colspan="7">Nenhum pedido.</td></tr>'}</table></div><div id="msgA" style="margin-top:8px"></div></div>`;
+  bindTabs();
+  document.querySelectorAll('button[data-sa]').forEach(b=>b.onclick=()=>decideSol(b.dataset.m,b.dataset.sa==='ok'));
+}
+async function decideSol(m,ok){
+  const q=SOLS.find(y=>y.id===m),x=$('msgA');if(!q||ME.perfil==='OPERADOR')return;
+  try{
+    if(!ok){if(!confirm('Recusar o pedido da matrícula '+m+'?'))return;
+      await setDoc(doc(db,'solicitacoes',m),{status:'RECUSADA',decididoPor:ME.mat,decididoEm:serverTimestamp()},{merge:true});
+      audCol('ACESSO_RECUSADO',m,'');return renderAce().then(()=>{$('msgA').textContent='Pedido recusado.'})}
+    if(m===ME.mat)return x.textContent='Você não pode aprovar o seu próprio pedido. Peça a outro enfermeiro ou ao administrador.';
+    const cs=await getDoc(doc(db,'colaboradores',m)),c=cs.exists()?cs.data():null,nome=doisNomes(q.nome),ate=Date.now()+864e5;
+    if(c&&c.ativo===false)return x.textContent='Esta matrícula está SUSPENSA. O administrador precisa reativar antes de você aprovar.';
+    if(!c){
+      if(!confirm('Cadastrar '+nome+' (matrícula '+m+') como Operador e liberar a criação do PIN?\n\nConfirme que é mesmo essa pessoa.'))return;
+      const v=await verDe(m);
+      await setDoc(doc(db,'colaboradores',m),{nome,perfil:'OPERADOR',ativo:true,...(v?{ver:v}:{})});
+      await setDoc(doc(db,'pendentes',m),{t:serverTimestamp(),ate});
+    }else{
+      if(!confirm('Liberar um PIN novo para '+c.nome+' (matrícula '+m+')?\n\nO PIN antigo deixa de valer agora. Confirme que é mesmo essa pessoa.'))return;
+      const nv=(+c.ver||0)+1;
+      await setDoc(doc(db,'colaboradores',m),{ver:nv},{merge:true});
+      await setDoc(doc(db,'acessos',m),{ver:nv});
+      await setDoc(doc(db,'pendentes',m),{t:serverTimestamp(),ate,ver:nv});
+    }
+    await setDoc(doc(db,'solicitacoes',m),{status:'APROVADA',decididoPor:ME.mat,decididoEm:serverTimestamp()},{merge:true});
+    audCol(c?'ACESSO_NOVO_PIN':'ACESSO_NOVO_COLAB',m,'');
+    await renderAce();$('msgA').textContent='Aprovado. A pessoa tem 24 horas para entrar na tela de login, digitar a matrícula e criar o PIN.';
+  }catch(e){x.textContent='Erro: '+(e.code||e.message)}
+}
 function formItem(adm){return `<div class="g"><div><label for="ic">Nº / código (vazio = próximo número)</label><input id="ic" placeholder="automático"></div><div><label for="in">Descrição</label><input id="in"></div><div><label for="is">Setor</label>${SETORES.length?`<select id="is"><option value="">Selecione…</option>${SETORES.map(x=>`<option>${esc(x)}</option>`).join('')}</select>`:`<input id="is">`}</div><div><label for="iv">Valor unitário em R$ (opcional)</label><input id="iv" inputmode="decimal" placeholder="0,00"></div><div><label for="ib">Exige biológico?</label><select id="ib"><option>Não</option><option>Sim</option></select></div><div><label for="il">Tem lúmen?</label><select id="il"><option>Não</option><option>Sim</option></select></div></div><div style="margin-top:8px"><label>Ciclos da AUTO 4 em que este item pode ir (você decide; deixe tudo desmarcado se ele não vai na AUTO 4)</label>${CICLOS4.map(c=>`<label style="display:inline-flex;gap:6px;align-items:center;margin:4px 14px 0 0"><input type="checkbox" class="ck4" value="${c[0]}"> ${c[1]}</label>`).join('')}</div><button class="btn" id="addi" style="margin-top:8px">${adm?'Cadastrar item':'Enviar solicitação'}</button><div id="msg2" style="margin-top:8px"></div>`}
 async function renderCad(){
   VIEW='CAD';const adm=ME.perfil!=='OPERADOR';

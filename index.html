@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="pt-BR" translate="no"><head>
+<meta http-equiv="Content-Language" content="pt-BR">
+<meta name="google" content="notranslate"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CME · Autoclaves</title>
+<style>
+:root{--bg:#f2f6fb;--card:#fff;--tx:#12304f;--mut:#5a6f86;--bd:#d6e0ec;--in:#f7f9fc;--ac:#0a5aa8;--btn:#0a5aa8;--sun:#ffc928;--ok:#17724a;--wr:#8f5400;--er:#b3261e;--okb:#e3f5ec;--wrb:#fff2d1;--erb:#fde6e3;--sh:0 1px 2px rgba(18,48,79,.05)}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1824;--card:#142234;--tx:#e8f0f9;--mut:#94a9c0;--bd:#25384f;--in:#0f1b2b;--ac:#6fb0f7;--ok:#6fd49b;--wr:#f0b95a;--er:#f08a82;--okb:#14382a;--wrb:#3b2f12;--erb:#411d1a;--sh:none}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 "Segoe UI",system-ui,-apple-system,sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:8px clamp(12px,3vw,28px);background:var(--card);border-bottom:3px solid var(--sun)}
+.marca{display:flex;align-items:center;gap:12px}.marca img{height:42px;width:auto;display:block}
+.marca b{display:block;font-size:16px;line-height:1.2}.marca span{font-size:12px;color:var(--mut)}
+.quem{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600}
+.quem button{background:transparent;border:1.5px solid var(--bd);color:var(--tx);border-radius:8px;padding:6px 12px;cursor:pointer;font:inherit;font-size:13px}
+.quem button:hover{border-color:var(--ac)}
+main{max-width:980px;margin:0 auto;padding:16px clamp(12px,3vw,28px) 24px}
+#tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:14px}
+#tabs button{padding:10px 12px;border:1.5px solid var(--bd);background:var(--card);color:var(--tx);border-radius:10px;font:inherit;font-weight:700;cursor:pointer;text-align:left;line-height:1.2}
+#tabs button small{display:block;font-weight:500;font-size:12px;color:var(--mut);margin-top:2px}
+#tabs button:hover{border-color:var(--ac)}
+#tabs button.on{background:var(--btn);border-color:var(--btn);color:#fff;box-shadow:inset 0 -4px 0 var(--sun)}
+#tabs button.on small{color:#dbe8f7}
+#chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:10px;margin-bottom:14px}
+.chip{padding:10px 12px;border-radius:10px;border:1px solid var(--bd);border-left:5px solid var(--bd);background:var(--card)}
+.chip b{display:block;font-size:12px;font-weight:600;color:var(--mut);margin-bottom:2px}
+.chip span{font-size:15px;font-weight:700}
+.chip.ok{border-left-color:var(--ok)}.chip.ok span{color:var(--ok)}
+.chip.wr{border-left-color:#e0a000;background:var(--wrb)}.chip.wr span{color:var(--wr)}
+.chip.er{border-left-color:var(--er);background:var(--erb)}.chip.er span{color:var(--er)}
+#balao{display:none;margin-bottom:14px;padding:12px 14px;border-left:5px solid #e0a000;background:var(--wrb);color:var(--wr);font-weight:600;border-radius:8px}
+#pcdAviso{display:none;margin-bottom:14px;padding:12px 14px;border-left:5px solid var(--er);background:var(--erb);color:var(--er);font-weight:600;border-radius:8px}
+.aviso{display:none;margin-bottom:10px;padding:10px 12px;border-left:5px solid var(--er);background:var(--erb);color:var(--er);font-weight:600;border-radius:8px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:16px;margin-bottom:14px;box-shadow:var(--sh)}
+.card h2{margin:0 0 6px;font-size:15px;font-weight:700}
+.card h3{margin:14px 0 4px;font-size:14px}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+label{display:block;font-size:13px;color:var(--mut);font-weight:600;margin:6px 0 4px}
+input,select{width:100%;padding:10px 12px;border:1.5px solid var(--bd);border-radius:8px;background:var(--in);color:var(--tx);font:inherit;min-height:44px}
+input:focus,select:focus{outline:none;border-color:var(--ac);box-shadow:0 0 0 3px rgba(10,90,168,.25)}
+button:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+input[readonly]{background:var(--bg);font-weight:700}
+#nomeOp{font-weight:600;color:var(--ok);min-height:20px;margin-top:3px}#nomeOp.e{color:var(--er)}
+table{width:100%;border-collapse:collapse;margin-top:8px}td,th{padding:6px;border-bottom:1px solid var(--bd);text-align:left}td input{width:80px;min-height:36px}
+.x{background:none;border:0;color:var(--er);cursor:pointer;font-size:20px}
+.st{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap}.st.ok{background:#dff3e6;color:#17663a}.st.pe{background:#fff0bf;color:#7a5600}.st.re{background:var(--erb);color:var(--er)}.tw{overflow-x:auto}.mini{padding:5px 10px;font-size:13px;margin:2px 4px 2px 0}.sub{display:block;font-size:12px;color:var(--mut);font-weight:400}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:0 0 14px}.kpi{background:var(--card);border:1px solid var(--bd);border-left:5px solid var(--ac);border-radius:10px;padding:10px 12px}.kpi b{display:block;font-size:12px;color:var(--mut);font-weight:600}.kpi span{font-size:26px;font-weight:800;color:var(--ac)}
+.bar{display:flex;align-items:center;gap:8px;margin:3px 0;font-size:13px}.bar em{flex:0 0 130px;font-style:normal;color:var(--mut)}.bar i{display:block;height:14px;background:var(--ac);border-radius:4px}.bar b{font-weight:700}.mut{color:var(--mut);margin:4px 0}
+.tag{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:999px;background:var(--erb);color:var(--er);font-size:11px;font-weight:700}
+.btn{padding:12px 24px;border:0;border-radius:10px;background:var(--btn);color:#fff;font:inherit;font-weight:700;font-size:16px;cursor:pointer}
+.btn:hover{background:#084a8c}
+.btn.sec{background:transparent;color:var(--ac);border:1.5px solid var(--ac)}
+.btn.sec:hover{background:var(--in)}
+.acao{position:sticky;bottom:0;z-index:5;padding:10px 0;background:var(--bg);border-top:1px solid var(--bd);margin-bottom:14px}
+.acao .btn{width:100%}
+#msg{margin-bottom:8px;padding:10px 12px;border-radius:8px;display:none}#msg.e{display:block;background:var(--erb);color:var(--er);font-weight:600}#msg.o{display:block;background:var(--okb);color:var(--ok);font-weight:600}
+.login{max-width:400px;margin:32px auto}
+.h{display:none}
+details summary{cursor:pointer;font-weight:700}
+
+#folha{display:none}
+@page{size:A4;margin:6mm}
+@media print{
+ body{background:#fff!important;color:#000!important}
+ body>*:not(#folha){display:none!important}
+ #folha{display:block;font:10px/1.25 Arial,Helvetica,sans-serif;color:#000;background:#fff}
+ #folha *{box-sizing:border-box;color:#000}
+ #folha h1{font-size:13px;margin:0 0 2px}
+ #folha h2{font-size:14px;margin:0 0 4mm}
+ #folha .wrap{display:grid;grid-template-columns:1fr 36mm;gap:3mm;min-height:283mm}
+ #folha .L{display:flex;flex-direction:column}
+ #folha .L .rod{margin-top:auto}
+ #folha .lado{display:flex}
+ #folha .hd{display:flex;align-items:center;gap:4mm}
+ #folha .logo{height:13mm;width:auto}
+ #folha table{width:100%;border-collapse:collapse}
+ #folha td,#folha th{border:1px solid #000;padding:2px 4px;vertical-align:top;text-align:left}
+ #folha th{background:#ddd}
+ #folha .cb{font-size:12px}
+ #folha .tipos{display:grid;grid-template-columns:1fr 1fr;gap:0 8px}
+ #folha .op{display:block;white-space:nowrap}
+ #folha .cols{columns:3;column-gap:3mm}
+ #folha .setor td,#folha .setor th{font-size:9px;padding:1px 3px}
+ #folha .setor{break-inside:avoid;margin-bottom:3px}
+ #folha .box{border:1px solid #000;margin-top:2mm;padding:2px 4px;font-weight:bold}
+ #folha .imp{flex:1;border:1px solid #000;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:bold}
+ #folha .rod{margin-top:2mm;border-top:1px solid #000;padding-top:2px;font-size:8.5px;display:flex;justify-content:space-between;gap:6px}
+ #folha .bdbox{width:130mm;height:130mm;border:1px solid #000;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:bold}
+ #folha .bd{display:grid;grid-template-columns:132mm 1fr;gap:4mm;height:283mm}
+ #folha .bdL{display:flex;flex-direction:column}
+ #folha .bdL .rod{margin-top:auto}
+ #folha .fita{border:1px solid #000;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:bold}
+ #folha .verso{break-before:page;page-break-before:always}
+ #folha .etq{border:1px solid #000;height:120mm;margin-top:6mm;display:flex;align-items:center;justify-content:center;font-weight:bold;text-align:center}
+}
+</style></head><body>
+<header><div class="marca"><img id="logoH" alt="Complexo Pequeno Príncipe"><div><b>Controle de autoclaves</b><span>Central de Material e Esterilização</span></div></div><div class="quem"><span id="usr"></span> <button id="sair" class="h">Sair</button></div></header>
+<main id="root"></main>
+<script type="module">
+import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import {getAuth,signInWithEmailAndPassword,createUserWithEmailAndPassword,signOut,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import {getFirestore,doc,getDoc,getDocs,setDoc,addDoc,collection,runTransaction,serverTimestamp,deleteDoc,query,where,orderBy} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import {firebaseConfig} from './firebase-config.js';
+
+const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app),MAIL='@cme-hpp.app';
+// Prazos em minutos (alterar aqui, no código)
+const CFG={bd:24*60,val:24*60,vac:6*60,quente:150,aviso:30,pcdMax:500};
+const AUTOS=[{id:'AUTO_1',nome:'AUTO 1',tipo:'VAPOR'},{id:'AUTO_2',nome:'AUTO 2',tipo:'VAPOR'},{id:'AUTO_3',nome:'AUTO 3',tipo:'VAPOR'},{id:'AUTO_4',nome:'AUTO 4',tipo:'PEROXIDO'}];
+const TIPOS={VAPOR:{BORRACHA:'Borrachas 121 °C',INSTR:'Instrumental 134 °C',PESADO:'Instrumental pesado 134 °C',VACUO:'Teste de vácuo',BOWIE:'Bowie-Dick',PRE:'Pré-aquecimento'},
+ PEROXIDO:{RAPIDO:'Rápido sem lúmen',SEMLUMEN:'Ciclo sem lúmen',COMLUMEN:'Ciclo com lúmen',FLEXIVEL:'Ciclo flexível',VAZAMENTO:'Teste de vazamento'}};
+const CARGA={BORRACHA:1,INSTR:1,PESADO:1,RAPIDO:1,SEMLUMEN:1,COMLUMEN:1,FLEXIVEL:1};
+// Agente esterilizante (copo V-PRO): vale 14 dias depois de instalado e rende 15 ciclos (Rápido sem lúmen conta 0,5).
+// Confira no manual do equipamento; para mudar, altere aqui.
+const AG={dias:14,ciclos:15,avisoCiclos:3};
+const PESO={RAPIDO:.5,SEMLUMEN:1,COMLUMEN:1,FLEXIVEL:1};
+const CICLOS4=[['RAPIDO','Rápido sem lúmen'],['SEMLUMEN','Ciclo sem lúmen'],['COMLUMEN','Ciclo com lúmen'],['FLEXIVEL','Ciclo flexível']];
+function pascoa(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mes=Math.floor((h+l-7*m+114)/31),dia=((h+l-7*m+114)%31)+1;return Date.UTC(y,mes-1,dia)/864e5}
+// Feriados: nacionais, Curitiba (08/09), Paraná (19/12) e móveis (Carnaval, Sexta-feira Santa, Corpus Christi)
+function feriado(d){const t=new Date(d*864e5),y=t.getUTCFullYear(),md=(t.getUTCMonth()+1)*100+t.getUTCDate(),p=pascoa(y);
+  return [101,421,501,907,908,1012,1102,1115,1120,1219,1225].includes(md)||[p-48,p-47,p-2,p+60].includes(d)}
+function civil(ms){const p={};new Intl.DateTimeFormat('en-US',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(ms)).forEach(x=>{p[x.type]=+x.value});return Date.UTC(p.year,p.month-1,p.day)/864e5}
+const naoUtil=d=>{const w=new Date(d*864e5).getUTCDay();return w===0||w===6||feriado(d)};
+const dataHora=ms=>new Date(ms).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}).replace(',','');
+const fmtN=x=>String(Math.round(x*2)/2).replace('.',',');
+const MOTIVOS={VALIDACAO:'Validação do dia',IMPLANTAVEL:'Carga com implantável',EMERGENCIA:'Carga de emergência',POS_MANUTENCAO:'Pós-manutenção'};
+
+const $=i=>document.getElementById(i),root=$('root');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const msg=(t,c='e')=>{const x=$('msg');if(x){x.className=c;x.textContent=t}};
+let ME,OFF=0,CAT=[],EST={},A=AUTOS[0],itens=[],boot=false,VIEW='',IND={per:'MES',de:'',ate:'',auto:'TODAS',rows:[],R:null,ini:0,fim:0},CADS=[],FS='TODOS',FB='';
+const now=()=>Date.now()+OFF;
+const L=(ts,min)=>ts?Math.round((ts.toMillis()+min*6e4-now())/6e4):null;
+const fmt=m=>{const a=Math.abs(m),h=Math.floor(a/60),mm=a%60;return(m<0?'vencido há ':'')+h+'h'+(mm<10?'0':'')+mm};
+
+onAuthStateChanged(auth,u=>{if(boot)return;u?start(u):login()});
+$('sair').onclick=()=>signOut(auth);
+
+async function login(){
+  ME=null;$('usr').textContent='';$('sair').className='h';
+  const s=await getDoc(doc(db,'config','setup')).catch(()=>null),first=!(s&&s.exists());
+  root.innerHTML=`<div class="card login"><img src="${LOGO}" alt="Complexo Pequeno Príncipe" style="height:64px;display:block;margin:0 auto 10px"><h2 style="text-align:center;font-size:18px">Controle de autoclaves</h2><p style="text-align:center;color:var(--mut);margin:0 0 8px">${first?'Primeiro acesso: crie o administrador':'Entre com sua matrícula e PIN'}</p>
+  <label for="m">Matrícula</label><input id="m" inputmode="numeric" autocomplete="username">
+  ${first?'<label for="n">Primeiro nome</label><input id="n" maxlength="20">':''}
+  <label for="p">PIN (6 dígitos)</label><input id="p" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password">
+  <div id="p2box" class="h"><label for="p2">Repita o PIN</label><input id="p2" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></div>
+  <button class="btn" id="go" style="margin-top:12px;width:100%">${first?'Criar administrador':'Entrar'}</button><div id="msg"></div></div>`;
+  $('m').focus();
+  $('p').addEventListener('keydown',e=>{if(e.key==='Enter')$('go').click()});
+  $('go').onclick=async()=>{
+    const m=$('m').value.trim(),p=$('p').value;
+    if(!/^\d{1,12}$/.test(m))return msg('Informe a matrícula (só números).');
+    if(!/^\d{6}$/.test(p))return msg('O PIN tem 6 dígitos.');
+    if(!first){
+      let pend=false;try{pend=(await getDoc(doc(db,'pendentes',m))).exists()}catch(e){}
+      if(pend){
+        if($('p2box').className==='h'){$('p2box').className='';$('p2').focus();return msg('Primeiro acesso! Crie o seu PIN: os 6 números digitados acima serão o seu PIN. Repita-os no campo abaixo e clique em Entrar.','o')}
+        if($('p2').value!==p)return msg('Os dois PINs não são iguais.');
+        try{boot=true;await createUserWithEmailAndPassword(auth,m+MAIL,p);await deleteDoc(doc(db,'pendentes',m)).catch(()=>{});boot=false;return start(auth.currentUser)}
+        catch(e){boot=false;
+          if(e.code==='auth/email-already-in-use'){try{await signInWithEmailAndPassword(auth,m+MAIL,p);await deleteDoc(doc(db,'pendentes',m)).catch(()=>{});return}catch(e2){return msg('Esta matrícula já tem PIN. Use o PIN que você já criou. Se esqueceu, procure o administrador.')}}
+          return msg('Não foi possível criar o PIN: '+(e.code||e.message))}
+      }
+    }
+    try{
+      if(first){
+        const n=($('n').value.trim().split(/\s+/)[0]||'');if(!n)return msg('Informe o primeiro nome.');
+        boot=true;await createUserWithEmailAndPassword(auth,m+MAIL,p);
+        await setDoc(doc(db,'colaboradores',m),{nome:n,perfil:'ADMIN',ativo:true});
+        await setDoc(doc(db,'config','setup'),{ok:true});boot=false;start(auth.currentUser);
+      }else await signInWithEmailAndPassword(auth,m+MAIL,p);
+    }catch(e){boot=false;msg(first?'Não foi possível criar: '+e.code:'Matrícula ou PIN incorretos.')}
+  };
+}
+
+async function start(u){
+  const m=u.email.split('@')[0],s=await getDoc(doc(db,'colaboradores',m)).catch(()=>null);
+  if(!s||!s.exists()||s.data().ativo===false){await signOut(auth);await login();return msg('Matrícula sem acesso. Procure o administrador.')}
+  ME={mat:m,...s.data()};
+  try{const r=doc(db,'ping',m);await setDoc(r,{t:serverTimestamp()});OFF=(await getDoc(r)).data().t.toMillis()-Date.now()}catch(e){OFF=0}
+  const c=await getDocs(collection(db,'catalogo'));CAT=c.docs.map(d=>({codigo:d.id,...d.data()})).filter(x=>x.ativo!==false);
+  await loadEst();render();
+}
+async function loadEst(){for(const a of AUTOS){const s=await getDoc(doc(db,'estado',a.id));EST[a.id]=s.exists()?s.data():{}}}
+
+function chip(n,m,pend){let c='',t,g;
+  if(m==null){c=pend?'er':'';t=pend?'Não realizado':'Sem registro';g=pend?'✖':'–'}
+  else if(m<=0){c='er';t=fmt(m);g='✖'}else if(m<=CFG.aviso){c='wr';t='vence em '+fmt(m);g='!'}else{c='ok';t='restam '+fmt(m);g='✔'}
+  return `<div class="chip ${c}"><b>${n}</b><span>${g} ${t}</span></div>`}
+function painel(){
+  const e=EST[A.id]||{},v=A.tipo==='VAPOR',bd=L(e.tBowie,CFG.bd),vl=L(e.tVal,CFG.val);let h='';
+  if(v)h+=chip('Bowie-Dick (24 h)',bd,true);h+=chip('Validação com biológico (24 h)',vl,true);
+  if(v)h+=chip('Máquina aquecida (2h30)',L(e.tQuente,CFG.quente),false)+chip('Teste de vácuo (6 h)',L(e.tVac,CFG.vac),false);
+  if(v){const u=e.pcd||0,r=CFG.pcdMax-u;h+=`<div class="chip ${u>=CFG.pcdMax?'er':r<=50?'wr':'ok'}"><b>PCD (reusos)</b><span>${u>=CFG.pcdMax?'✖ Vencido: troca necessária':(r<=50?'! ':'✔ ')+u+'/'+CFG.pcdMax+' · restam '+r}</span></div>`}
+  if(!v){const g=agStat(e);h+=`<div class="chip ${g.c}"><b>Agente esterilizante</b><span>${g.g} ${g.txt}</span></div>`;const at=$('agTxt');if(at)at.textContent=g.det||'Nenhum agente registrado. Registre a troca para começar a contar a validade e os ciclos.'}
+  $('chips').innerHTML=h;
+  const pa=$('pcdAviso');if(pa){const venc=v&&(e.pcd||0)>=CFG.pcdMax;pa.style.display=venc?'block':'none';
+    if(!v){const g=agStat(e);pa.style.display=g.nivel?'block':'none';pa.textContent=g.nivel?g.msg:''}else pa.textContent=venc?'PCD VENCIDO ('+CFG.pcdMax+' reusos). Não use este PCD. Só o enfermeiro (nível 2) ou o administrador cadastra o novo PCD, pelo botão "Trocar PCD". Enquanto isso, as cargas ficam bloqueadas.':''}
+  const av=[];if(v&&bd>0&&bd<=CFG.aviso)av.push('O Bowie-Dick vence em '+fmt(bd));if(vl>0&&vl<=CFG.aviso)av.push('A validação com biológico vence em '+fmt(vl));
+  const b=$('balao');b.style.display=av.length?'block':'none';
+  b.textContent=av.length?'ATENÇÃO! '+av.join(' e ')+'. Se o ciclo não for realizado, o equipamento será bloqueado para novas cargas.':'';
+}
+
+function render(){
+  VIEW='';
+  $('usr').textContent=ME.nome+' · '+(PERFIL[ME.perfil]||ME.perfil);$('sair').className='';
+  const e=EST[A.id]||{},v=A.tipo==='VAPOR',t=TIPOS[A.tipo];
+  const op=Object.keys(t).map(k=>`<option value="${k}">${t[k]}</option>`).join(''),mo=Object.keys(MOTIVOS).map(k=>`<option value="${k}">${MOTIVOS[k]}</option>`).join('');
+  root.innerHTML=`${tabsHtml()}
+  <div id="chips"></div><div id="pcdAviso"></div><div id="balao"></div>
+  ${v?'':`<div class="card" id="agCard"><h2>Agente esterilizante (V-PRO)</h2><div id="agTxt"></div><button type="button" class="btn" id="trocaAg" style="margin-top:8px">Registrar troca do agente</button></div>`}
+  <div class="card"><h2>Identificação do ciclo</h2><div class="g">
+   <div><label for="mat">Matrícula do operador (digite ou bipe)</label><input id="mat" autocomplete="off" inputmode="numeric"><div id="nomeOp"></div></div>
+   <div><label for="lote">Lote (próximo: ${(e.lote||0)+1})</label><input id="lote" value="${(e.lote||0)+1}" inputmode="numeric"></div>
+   <div><label for="tipo">Tipo de ciclo</label><select id="tipo">${op}</select></div>
+   <div><label for="exe">Executor</label><select id="exe"><option value="CME">CME</option><option value="ENGENHARIA">Engenharia clínica</option></select></div>
+   <div><label for="turno">Turno (automático${ME.perfil==='OPERADOR'?'':'; você pode corrigir'})</label><select id="turno" ${ME.perfil==='OPERADOR'?'disabled':''}>${TURNOS.map(x=>`<option ${x===turnoAuto()?'selected':''}>${x}</option>`).join('')}</select></div>
+   ${v?`<div id="pcdBox"><label for="pcd">Nº do reuso do PCD (preenchido pelo sistema)</label><input id="pcd" value="${(e.pcd||0)+1}" readonly>${ME.perfil!=='OPERADOR'?'<button type="button" class="btn" id="trocaPcd" style="margin-top:6px;padding:6px 10px;font-size:13px">Trocar PCD (cadastrar novo)</button>':''}</div>`:''}
+  </div></div>
+  <div class="card" id="bioCard"><h2>Biológico</h2><div id="avisoBio" class="aviso"></div><div class="g">
+   <div><label for="bio">Foi utilizado biológico?</label><select id="bio"><option>Não</option><option>Sim</option></select></div>
+   <div class="h" id="b1"><label for="mb">Motivo do biológico</label><select id="mb">${mo}</select></div>
+   <div class="h" id="b2"><label for="lb">Lote do biológico</label><input id="lb"></div>
+   <div><label for="imp">Carga com implantável?</label><select id="imp"><option>Não</option><option>Sim</option></select></div></div></div>
+  <div class="card" id="semMat" style="display:none"><b>Ciclo sem material.</b> Não há itens, PCD nem biológico neste ciclo. Escolha o turno e salve.</div>
+  <div class="card" id="itensCard"><h2>Itens do ciclo</h2><label for="scan">Item (bipe a etiqueta ou digite código/nome e tecle Enter)</label><input id="scan" autocomplete="off" list="cat">
+   <datalist id="cat">${CAT.map(c=>`<option value="${esc(c.item)}">`).join('')}</datalist><table id="lista"></table><div id="tot" style="margin-top:6px;font-weight:600"></div></div>
+  <div class="card h" id="lib"><label for="just">Justificativa de liberação (enfermeiro ou administrador)</label><input id="just"></div>
+  <div class="acao"><div id="msg"></div><button class="btn" id="salvar">Salvar ciclo</button></div>
+  <div class="card"><h2>Reimprimir ciclo</h2><label for="rl">Número do lote da ${A.nome}</label><div style="display:flex;gap:8px"><input id="rl" inputmode="numeric" style="max-width:180px"><button class="btn sec" id="reimp" type="button">Reimprimir</button></div></div>
+  ${ME.perfil==='ADMIN'?`<details class="card" style="margin-top:14px"><summary>Administração</summary>
+   <h3>Novo colaborador</h3><div class="g"><div><label for="cm">Matrícula</label><input id="cm" inputmode="numeric"></div><div><label for="cn">Primeiro nome</label><input id="cn" maxlength="20"></div>
+   <div><label for="cp">Perfil</label><select id="cp"><option value="OPERADOR">Operador</option><option value="ENFERMEIRO">Operador nível 2 (enfermeiro)</option><option value="ADMIN">Administrador</option></select></div>
+   </div><p style="margin:8px 0 0;color:var(--mut);font-size:13px">O colaborador cria o próprio PIN no primeiro acesso: digita a matrícula na tela de login e escolhe os 6 números.</p><button class="btn" id="addc" style="margin-top:8px">Cadastrar</button><div id="msg3" style="margin-top:8px"></div>
+</details>`:''}`;
+  painel();lista();
+  bindTabs();
+  $('bio').onchange=()=>{if($('bio').value==='Não'&&itens.some(i=>i.bio)){$('bio').value='Sim';alert('Este ciclo tem item que exige biológico. O biológico não pode ser retirado.')}const s=$('bio').value==='Sim';$('b1').className=$('b2').className=s?'':'h'};
+  $('mat').addEventListener('keydown',x=>{if(x.key==='Enter'){x.preventDefault();nome()}});$('mat').addEventListener('change',nome);
+  $('scan').addEventListener('keydown',x=>{if(x.key==='Enter'){x.preventDefault();addItem($('scan').value.trim());$('scan').value=''}});
+  $('tipo').onchange=atualiza;$('exe').onchange=atualiza;atualiza();
+  $('salvar').onclick=salvar;$('reimp').onclick=reimprimir;if($('trocaPcd'))$('trocaPcd').onclick=trocarPcd;if($('trocaAg'))$('trocaAg').onclick=trocarAgente;
+    if($('addc'))$('addc').onclick=addColab;
+  $('mat').focus();
+}
+function checaBio(){
+  const ex=itens.filter(i=>i.bio),a=$('avisoBio');if(!a)return;
+  a.style.display=ex.length?'block':'none';
+  a.textContent=ex.length?'Este ciclo tem item que exige biológico: '+ex.map(i=>i.item).join(', ')+'. Informe o lote do biológico.':'';
+  if(ex.length){if($('bio').value!=='Sim'){$('bio').value='Sim';$('mb').value='IMPLANTAVEL'}$('b1').className=$('b2').className='';$('imp').value='Sim'}
+}
+function atualiza(){
+  const carga=!!CARGA[$('tipo').value]&&$('exe').value!=='ENGENHARIA';
+  ['bioCard','itensCard','pcdBox'].forEach(id=>{const e=$(id);if(e)e.style.display=carga?'':'none'});
+  $('semMat').style.display=carga?'none':'';
+  if(!carga){$('bio').value='Não';$('imp').value='Não';$('b1').className=$('b2').className='h';itens=[];lista()}
+}
+async function nome(){const m=$('mat').value.trim();if(!m)return;const s=await getDoc(doc(db,'colaboradores',m)).catch(()=>null),x=$('nomeOp'),ok=s&&s.exists()&&s.data().ativo!==false;
+  x.className=ok?'':'e';x.textContent=ok?s.data().nome:'Matrícula não cadastrada';if(ok)$('scan').focus()}
+function addItem(v){if(!v)return;const l=v.toLowerCase();
+  let c=CAT.find(x=>x.codigo===v)||CAT.find(x=>String(x.item).toLowerCase()===l);
+  if(!c){const d=prompt('Item não cadastrado. Descreva o item:');if(!d)return;c={item:'[NÃO CADASTRADO] '+d,setor:'S/ Cadastro'}}
+  const f=itens.find(i=>i.item===c.item);if(f)f.qtd++;else itens.push({item:c.item,setor:c.setor||'',qtd:1,bio:c.bio===true,cad:!!c.codigo,ciclos:c.ciclos||null,lumen:c.lumen===true});lista()}
+function lista(){let n=0;$('lista').innerHTML=itens.length?'<tr><th>Item</th><th>Setor</th><th>Qtd</th><th></th></tr>'+itens.map((i,k)=>{n+=+i.qtd||0;
+  return `<tr><td>${esc(i.item)}${i.bio?' <span class="tag">exige biológico</span>':''}${i.lumen&&A.tipo!=='VAPOR'?' <span class="tag">com lúmen</span>':''}</td><td>${esc(i.setor)}</td><td><input type="number" min="1" value="${i.qtd}" data-k="${k}" class="q"></td><td><button class="x" data-d="${k}" aria-label="Remover">×</button></td></tr>`}).join(''):'';
+  $('tot').textContent='Total de itens: '+n;checaBio();
+  document.querySelectorAll('.q').forEach(i=>i.onchange=()=>{itens[+i.dataset.k].qtd=i.value;lista()});
+  document.querySelectorAll('.x').forEach(b=>b.onclick=()=>{itens.splice(+b.dataset.d,1);lista()})}
+
+function validar(p,e,vapor){
+  const E=m=>{throw new Error(m)},eng=p.executor==='ENGENHARIA',carga=!!CARGA[p.tipo]&&!eng;
+  const its=p.itens.filter(i=>+i.qtd>0),total=its.reduce((s,i)=>s+ +i.qtd,0);
+  const bio=p.bio==='Sim',val=bio&&p.motivoBio==='VALIDACAO',pode=ME.perfil!=='OPERADOR',prox=(e.lote||0)+1;
+  if(!/^\d+$/.test(p.lote)||+p.lote!==prox)E('Lote incorreto. O próximo lote é '+prox+'.');
+  if(!p.turno)E('Informe o turno.');
+  if(!TIPOS[A.tipo][p.tipo])E('Tipo de ciclo inválido.');
+  if(!carga&&(total||bio||p.pcd))E('Este ciclo não usa itens, PCD nem biológico.');
+  if(carga&&!total&&!val)E('Lance ao menos um item (ou marque validação do dia sem carga).');
+  if(carga&&p.imp&&!bio)E('Carga com implantável exige biológico.');
+  const ex=its.filter(i=>i.bio);if(ex.length&&!bio)E('BIOLÓGICO OBRIGATÓRIO: '+ex.map(i=>i.item).join(', ')+' exige biológico. Marque "Foi utilizado biológico? Sim" e informe o lote do biológico.');
+  if(!vapor&&carga){for(const i of its){
+    if(!i.cad)E('ITEM NÃO CADASTRADO: '+String(i.item).replace('[NÃO CADASTRADO] ','')+'. Só itens cadastrados e liberados podem ir na AUTO 4. Chame o administrador para cadastrar o item e os ciclos permitidos.');
+    const pm=i.ciclos||[];if(!pm.includes(p.tipo))E('ITEM NÃO LIBERADO PARA ESTE CICLO: '+i.item+' não pode ir em "'+TIPOS[A.tipo][p.tipo]+'". '+(pm.length?'Ciclos permitidos: '+pm.map(k=>TIPOS[A.tipo][k]).join(', ')+'.':'Este item não está liberado para a AUTO 4.'))}}
+  if(bio){if(!MOTIVOS[p.motivoBio])E('Informe o motivo do biológico.');if(!p.loteBio)E('Informe o lote do biológico.')}
+  let pcd=null;
+  if(vapor&&carga&&total){pcd=+p.pcd;const pp=(e.pcd||0)+1;
+    if(pp>CFG.pcdMax)E('PCD VENCIDO: já foram usados '+CFG.pcdMax+' reusos. Chame um enfermeiro (nível 2) ou o administrador para cadastrar um novo PCD.');
+    if(pcd!==pp)E('PCD incorreto. O próximo reuso é '+pp+'. Atualize a página e tente de novo.')}
+  else if(p.pcd)E('PCD não se aplica a este ciclo.');
+  const bloq=[],bd=L(e.tBowie,CFG.bd),vl=L(e.tVal,CFG.val),aud=[];
+  if(vapor&&(carga||val)&&(bd==null||bd<=0))bloq.push('Bowie-Dick vencido ou não realizado');
+  if(carga&&!val&&(vl==null||vl<=0))bloq.push('Validação com biológico vencida ou não realizada');
+  if(val&&vapor&&e.cargaAposBowie)E('Já houve carga depois do último Bowie-Dick. Use outro motivo para o biológico.');
+  if(bloq.length){if(!pode||!p.just)E('BLOQUEADO: '+bloq.join('; ')+(pode?'. Informe a justificativa de liberação.':'. Chame um enfermeiro para liberar.'));aud.push(['LIBERACAO',bloq.join('; ')+' | '+p.just])}
+  const q=L(e.tQuente,CFG.quente);
+  if(vapor&&carga&&q!=null&&q<0){if(!p.ciente)E('CIENTE');aud.push(['SEM_PREAQUECIMENTO','Carga com máquina parada há mais de 2h30'])}
+  return{its,total,pcd,carga,bio,val,eng,aud};
+}
+
+async function salvar(){
+  const v=A.tipo==='VAPOR',tipo=$('tipo').value,eng=$('exe').value==='ENGENHARIA',carga=!!CARGA[tipo]&&!eng,e0=EST[A.id]||{},q=L(e0.tQuente,CFG.quente);
+  let ciente=false;
+  if(v&&carga&&q!=null&&q<0){
+    if(!confirm('ATENÇÃO! O equipamento está parado há mais de 2h30. Realize o ciclo de pré-aquecimento antes da carga. Sem esse ciclo, o equipamento pode abortar e todo o material pode ser perdido.\n\nOK = prosseguir mesmo assim\nCancelar = voltar'))return;ciente=true}
+  const tot=itens.reduce((x,i)=>x+(+i.qtd||0),0);
+  const p={mat:$('mat').value.trim(),lote:$('lote').value.trim(),tipo,executor:$('exe').value,turno:(ME.perfil==='OPERADOR'?turnoAuto():$('turno').value),pcd:($('pcd')&&carga&&tot>0)?$('pcd').value.trim():'',
+    bio:$('bio').value,motivoBio:$('mb').value,loteBio:$('lb').value.trim(),imp:$('imp').value==='Sim',itens,ciente,just:$('just').value.trim()};
+  msg('Salvando…','o');let r;
+  try{
+    await runTransaction(db,async tx=>{
+      const er=doc(db,'estado',A.id),es=await tx.get(er),cs=await tx.get(doc(db,'colaboradores',p.mat));
+      if(!cs.exists()||cs.data().ativo===false)throw new Error('Matrícula do operador não cadastrada.');
+      const e=es.exists()?es.data():{};r=validar(p,e,v);
+      const n={lote:+p.lote,atualizadoEm:serverTimestamp()};
+      if(r.pcd)n.pcd=r.pcd;
+      if(tipo==='BOWIE'){n.tBowie=serverTimestamp();n.cargaAposBowie=false}
+      if(tipo==='VACUO')n.tVac=serverTimestamp();
+      if(r.bio&&r.val)n.tVal=serverTimestamp();
+      if(r.carga)n.cargaAposBowie=true;
+      if(!v&&r.carga)n.agUso=(e.agUso||0)+(PESO[tipo]||1);
+      if(!r.eng&&['BORRACHA','INSTR','PESADO','PRE'].includes(tipo))n.tQuente=serverTimestamp();
+      tx.set(er,n,{merge:true});
+      tx.set(doc(db,'ciclos',A.id+'_'+String(p.lote).padStart(6,'0')),{autoclave:A.nome,lote:+p.lote,tipo,executor:p.executor,turno:p.turno,matricula:p.mat,operador:cs.data().nome,
+        registradoPor:ME.mat,pcd:r.pcd||null,pcdId:r.pcd?(e.pcdId||''):'',bio:r.bio?'Sim':'Não',motivoBio:r.bio?p.motivoBio:'',loteBio:r.bio?p.loteBio:'',implantavel:p.imp,agente:v?'':(e.agId||''),
+        itens:r.its.map(i=>({item:i.item,setor:i.setor,qtd:+i.qtd,bio:!!i.bio,lumen:!!i.lumen})),total:r.total,liberacao:p.just||'',semPre:!!p.ciente,criadoEm:serverTimestamp()});
+    });
+    for(const[a,d]of r.aud)await addDoc(collection(db,'auditoria'),{criadoEm:serverTimestamp(),autoclave:A.nome,lote:+p.lote,matricula:ME.mat,acao:a,detalhe:d});
+    const sn=await getDoc(doc(db,'ciclos',A.id+'_'+String(p.lote).padStart(6,'0')));
+    await loadEst();itens=[];render();if(!v)publicaAlerta();
+    msg('Ciclo salvo.'+(r.pcd&&r.pcd>=CFG.pcdMax-50?' Atenção: PCD no uso '+r.pcd+' de '+CFG.pcdMax+'.'+(r.pcd>=CFG.pcdMax?' Foi o último reuso: troque o PCD antes da próxima carga.':''):''),'o');
+    if(sn.exists())imprimir(sn.data(),false);
+  }catch(err){
+    const t=String(err.message||err);if(t==='CIENTE')return msg('Confirme a ciência do alerta de 2h30 para salvar.');
+    if(t.includes('BLOQUEADO')&&ME.perfil!=='OPERADOR')$('lib').className='card';
+    msg(t.includes('permission')?'Sem permissão para salvar. Entre novamente.':t)}
+}
+
+async function trocarPcd(){
+  if(ME.perfil==='OPERADOR')return;
+  const e=EST[A.id]||{},u=e.pcd||0;
+  const id=prompt('Cadastrar novo PCD na '+A.nome+'.\nUso atual do PCD: '+u+' de '+CFG.pcdMax+'.\n\nInforme o lote/identificação do NOVO PCD (como está na embalagem):');
+  if(id===null)return;const idn=id.trim();if(!idn)return msg('Informe o lote/identificação do novo PCD.');
+  const dup=AUTOS.find(x=>x.id!==A.id&&String((EST[x.id]||{}).pcdId||'').toLowerCase()===idn.toLowerCase());
+  if(dup)return msg('Esse PCD ('+idn+') já está cadastrado na '+dup.nome+'. Cada autoclave usa o seu PCD.');
+  const c=prompt('Quantos reusos esse PCD já tem?\nDigite 0 se for novo.','0');if(c===null)return;
+  const n=Number(c.trim());if(!Number.isInteger(n)||n<0||n>=CFG.pcdMax)return msg('Informe um número inteiro de 0 a '+(CFG.pcdMax-1)+'.');
+  if(u<CFG.pcdMax&&u>0&&!confirm('O PCD atual ainda tem '+(CFG.pcdMax-u)+' reusos. Trocar mesmo assim?'))return;
+  try{
+    await runTransaction(db,async tx=>{
+      const er=doc(db,'estado',A.id),s0=await tx.get(er),antes=s0.exists()?(s0.data().pcd||0):0;
+      tx.set(er,{pcd:n,pcdId:idn,pcdTrocaEm:serverTimestamp(),pcdTrocaPor:ME.mat,atualizadoEm:serverTimestamp()},{merge:true});
+      tx.set(doc(collection(db,'auditoria')),{criadoEm:serverTimestamp(),autoclave:A.nome,matricula:ME.mat,acao:'TROCA_PCD',detalhe:'PCD anterior com '+antes+' reusos; novo PCD: '+idn+' (começa em '+n+' reusos)'});
+    });
+    await loadEst();render();msg('Novo PCD cadastrado. Próximo reuso: '+(n+1)+'.','o');
+  }catch(err){msg('Não foi possível trocar o PCD: '+(err.code||err.message))}
+}
+
+const LOGO='data:image/png;base64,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';
+const cab=(t,r)=>`<div class="hd"><img class="logo" src="${LOGO}" alt="Complexo Pequeno Príncipe"><div><h1>CME · Central de Material e Esterilização</h1>${t}${r?' &nbsp; <b>REIMPRESSÃO (2ª via)</b>':''}</div></div>`;
+document.getElementById('logoH').src=LOGO;
+const PERFIL={ADMIN:'Administrador',ENFERMEIRO:'Enfermeiro (nível 2)',OPERADOR:'Operador'};
+const TURNOS=['Dia 1','Noite 1','Dia 2','Noite 2'];
+// Escala: os dois grupos se alternam a cada dia, sem reiniciar na virada do mês.
+// Âncora: 20/12/2026 é dia do grupo 1 (Dia 1 07h-19h, depois Noite 1 19h-07h).
+const ANCORA=Date.UTC(2026,11,20)/864e5;
+function turnoAuto(ms){
+  const p={};new Intl.DateTimeFormat('en-US',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',hourCycle:'h23'}).formatToParts(new Date(ms??now())).forEach(x=>{p[x.type]=+x.value});
+  const h=p.hour,dia=Date.UTC(p.year,p.month-1,p.day)/864e5,base=h>=7?dia:dia-1;
+  const g=(((base-ANCORA)%2)+2)%2===0?1:2;
+  return(h>=7&&h<19?'Dia ':'Noite ')+g;
+}
+const fdt=ts=>{const d=ts&&ts.toDate?ts.toDate():new Date();return d.toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})};
+const cb=(on,t)=>`<span class="op"><span class="cb">${on?'☒':'☐'}</span> ${esc(t)}</span>`;
+function folha(c,reimp){
+  if(c.tipo==='BOWIE'||!CARGA[c.tipo]||c.executor==='ENGENHARIA')return folhaSimples(c,reimp);
+  const au=AUTOS.find(a=>a.nome===c.autoclave)||AUTOS[0],vapor=au.tipo==='VAPOR',t=TIPOS[au.tipo],bio=c.bio==='Sim';
+  const its=c.itens||[],setores={};
+  its.forEach(i=>{const k=i.setor||'Sem setor';(setores[k]=setores[k]||[]).push(i)});
+  const nomes=Object.keys(setores);
+  const blocos=nomes.map(k=>`<div class="setor"><table><tr><th colspan="2">${esc(k)}</th></tr>${setores[k].map(i=>`<tr><td>${esc(i.item)}</td><td style="width:11mm;text-align:center">${esc(i.qtd)}</td></tr>`).join('')}</table></div>`).join('');
+  const rs=nomes.map(k=>[k,setores[k].reduce((x,i)=>x+(+i.qtd||0),0)]);let resumo='';
+  for(let i=0;i<rs.length;i+=2){const a=rs[i],b=rs[i+1];resumo+=`<tr><td>${esc(a[0])}</td><td style="text-align:center;width:14mm">${a[1]}</td>${b?`<td>${esc(b[0])}</td><td style="text-align:center;width:14mm">${b[1]}</td>`:'<td></td><td></td>'}</tr>`}
+  const reg=String(c.autoclave).replace(' ','_')+'_'+String(c.lote).padStart(6,'0');
+  const verso=bio?`<div class="verso"><h2>Verso: resultado do biológico</h2><table>
+    <tr><td><b>Autoclave:</b> ${esc(c.autoclave)}</td><td><b>Lote do ciclo:</b> ${esc(c.lote)}</td></tr>
+    <tr><td colspan="2"><b>Data/hora do registro:</b> ${fdt(c.criadoEm)}</td></tr>
+    <tr><td><b>Motivo:</b> ${esc(MOTIVOS[c.motivoBio]||c.motivoBio)}</td><td><b>Lote do biológico:</b> ${esc(c.loteBio)}</td></tr></table>
+    <div class="etq">Cole aqui a etiqueta da incubadora com o resultado do biológico</div>
+    <div class="rod"><span>Form. CME 08 · verso</span><span>Reg.: ${esc(reg)}</span></div></div>`:'';
+  return `<div class="wrap"><div class="L">
+   <table><tr><td colspan="2">${cab(vapor?'Autoclave de Vapor':'Autoclave de Peróxido de Hidrogênio',reimp)}</td></tr>
+   <tr><td><b>Autoclave:</b> ${esc(c.autoclave)}</td><td><b>Lote:</b> <span style="font-size:14px"><b>${esc(c.lote)}</b></span></td></tr>
+   <tr><td colspan="2"><b>Data/hora do registro:</b> ${fdt(c.criadoEm)}</td></tr>
+   <tr><td colspan="2"><b>Tipo de ciclo:</b><div class="tipos">${Object.keys(t).map(k=>cb(c.tipo===k,t[k])).join('')}${cb(c.executor==='ENGENHARIA','Engenharia clínica')}</div></td></tr>
+   <tr><td><b>Foi utilizado biológico?</b> ${cb(bio,'Sim')} ${cb(!bio,'Não')}${bio?'<br>Motivo: '+esc(MOTIVOS[c.motivoBio]||c.motivoBio)+'<br>Lote do biológico: <b>'+esc(c.loteBio)+'</b>':''}${c.implantavel?'<br>'+cb(true,'Carga com implantável'):''}</td>
+   <td><b>Turno:</b><div class="tipos">${TURNOS.map(x=>cb(c.turno===x,x)).join('')}</div>${vapor?'<br><b>Nº do reuso do PCD:</b> <span style="font-size:14px"><b>'+esc(c.pcd||'—')+'</b></span>'+(c.pcdId?' (PCD '+esc(c.pcdId)+')':''):(c.agente?'<br><b>Lote do agente esterilizante:</b> '+esc(c.agente):'')}</td></tr>
+   <tr><td colspan="2"><b>Operador:</b> ${esc(c.matricula)} · ${esc(c.operador)}</td></tr></table>
+   ${nomes.length?'<div class="cols" style="margin-top:2mm">'+blocos+'</div>':'<div class="box" style="font-weight:normal">Ciclo sem itens.</div>'}
+   <table style="margin-top:2mm"><tr><th colspan="4">Relatório do ciclo</th></tr>
+    <tr><td>Tipo de ciclo</td><td colspan="3">${esc(t[c.tipo]||c.tipo)}${c.executor==='ENGENHARIA'?' (Engenharia clínica)':''}</td></tr>
+    <tr><td>Turno</td><td colspan="3">${esc(c.turno)}</td></tr>
+    <tr><th colspan="4">Quantidade por setor</th></tr>${resumo}
+    <tr><td colspan="3"><b>Total de itens</b></td><td style="text-align:center"><b>${esc(c.total||0)}</b></td></tr></table>
+   ${c.liberacao?'<div class="box" style="font-weight:normal">Liberação de bloqueio: '+esc(c.liberacao)+'</div>':''}
+   <div class="box" style="height:14mm">INTEGRADOR</div>
+   <div style="display:grid;grid-template-columns:1fr 1fr"><div class="box" style="height:13mm">BIOLÓGICO +</div><div class="box" style="height:13mm;border-left:0">BIOLÓGICO −</div></div>
+   <div class="box" style="height:15mm">Carimbo + Assinatura Técnico/Auxiliar:<br><span style="font-weight:normal">${esc(c.operador)} · mat. ${esc(c.matricula)}</span></div>
+   <div class="box" style="height:15mm">Carimbo + Assinatura Enfermeiro:</div>
+  <div class="rod"><span>Form. CME 08</span><span>Elaboração: Matheus Rocha</span><span>Aprovação: Doris Bordini</span><span>Revisão: 0 · 02/07/2026</span><span>Reg.: ${esc(reg)}</span></div>
+  </div><div class="lado"><div class="imp">GRAMPEAR AQUI</div></div></div>${verso}`;
+}
+function folhaSimples(c,reimp){
+  const reg=String(c.autoclave).replace(' ','_')+'_'+String(c.lote).padStart(6,'0');
+  const au=AUTOS.find(x=>x.nome===c.autoclave)||AUTOS[0],bowie=c.tipo==='BOWIE';
+  const nome=(TIPOS[au.tipo][c.tipo]||c.tipo)+(c.executor==='ENGENHARIA'?' (Engenharia clínica)':'');
+  return `<div class="bd"><div class="bdL"><table>
+   <tr><td colspan="3">${cab(au.tipo==='VAPOR'?'Autoclave de Vapor':'Autoclave de Peróxido de Hidrogênio',reimp)}</td></tr>
+   <tr><td><b>Autoclave:</b> ${esc(c.autoclave)}</td><td><b>Lote:</b> <span style="font-size:14px"><b>${esc(c.lote)}</b></span></td><td><b>Turno:</b> ${esc(c.turno)}</td></tr>
+   <tr><td colspan="3"><b>Data/hora do registro:</b> ${fdt(c.criadoEm)}</td></tr>
+   <tr><td colspan="3"><b>Tipo de ciclo:</b> ${esc(nome)}</td></tr>
+   <tr><td colspan="3"><b>Operador:</b> ${esc(c.matricula)} · ${esc(c.operador)}</td></tr></table>
+   ${bowie?'<div class="bdbox" style="margin-top:4mm">BOWIE-DICK<br>grampear aqui</div>':''}
+   <div class="box" style="height:20mm;margin-top:${bowie?3:4}mm">Carimbo + Assinatura Técnico/Auxiliar:<br><span style="font-weight:normal">${esc(c.operador)} · mat. ${esc(c.matricula)}</span></div>
+   <div class="box" style="height:20mm;margin-top:3mm">Carimbo + Assinatura Enfermeiro:</div>
+   <div class="rod"><span>Form. CME 08</span><span>Reg.: ${esc(reg)}</span></div></div>
+   <div class="fita">GRAMPEAR AQUI</div></div>`;
+}
+function imprimir(c,reimp){let f=$('folha');if(!f){f=document.createElement('div');f.id='folha';document.body.appendChild(f)}f.innerHTML=folha(c,reimp);setTimeout(()=>window.print(),200)}
+async function reimprimir(){
+  const n=($('rl').value||'').trim();if(!/^\d+$/.test(n))return msg('Informe o número do lote para reimprimir.');
+  try{const sn=await getDoc(doc(db,'ciclos',A.id+'_'+n.padStart(6,'0')));
+    if(!sn.exists())return msg('Lote '+n+' não encontrado na '+A.nome+'.');
+    await addDoc(collection(db,'auditoria'),{criadoEm:serverTimestamp(),autoclave:A.nome,lote:+n,matricula:ME.mat,acao:'REIMPRESSAO',detalhe:'Reimpressão do ciclo'});
+    imprimir(sn.data(),true)}catch(e){msg('Não foi possível reimprimir: '+(e.code||e.message))}
+}
+async function addColab(){
+  const m=$('cm').value.trim(),n=$('cn').value.trim().split(/\s+/)[0],x=$('msg3');
+  if(!/^\d{1,12}$/.test(m)||!n)return x.textContent='Informe matrícula (números) e primeiro nome.';
+  try{
+    const ex=await getDoc(doc(db,'colaboradores',m));
+    await setDoc(doc(db,'colaboradores',m),{nome:n,perfil:$('cp').value,ativo:true});
+    if(!ex.exists())await setDoc(doc(db,'pendentes',m),{t:serverTimestamp()});
+    x.textContent=ex.exists()?'Dados do colaborador atualizados.':'Colaborador cadastrado. No primeiro acesso, ele digita a matrícula na tela de login e cria o próprio PIN.';
+    $('cm').value='';$('cn').value='';
+  }catch(e){x.textContent='Erro: '+(e.code||e.message)}
+}
+
+const STATUS={APROVADO:['ok','Aprovado'],PENDENTE:['pe','Pendente'],RECUSADO:['re','Recusado']};
+const stOf=c=>c.status||'APROVADO';
+const CURTO={RAPIDO:'Rápido',SEMLUMEN:'Sem lúmen',COMLUMEN:'Com lúmen',FLEXIVEL:'Flexível'};
+const dtc=ts=>ts&&ts.toDate?ts.toDate().toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'}):'';
+function tabsHtml(){return `<div id="tabs">${AUTOS.map(a=>`<button class="${!VIEW&&a.id===A.id?'on':''}" data-a="${a.id}">${a.nome}<small>${a.tipo==='VAPOR'?'Vapor':'Peróxido de hidrogênio'}</small></button>`).join('')}${ME.perfil!=='OPERADOR'?`<button class="${VIEW==='CAD'?'on':''}" data-a="CAD">Cadastro<small>Itens e aprovações</small></button><button class="${VIEW==='IND'?'on':''}" data-a="IND">Indicadores<small>Painel e Excel</small></button>`:''}</div>`}
+function bindTabs(){document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{if(b.dataset.a==='CAD'){VIEW='CAD';return renderCad()}if(b.dataset.a==='IND')return renderInd();VIEW='';A=AUTOS.find(a=>a.id===b.dataset.a);itens=[];render()})}
+function formItem(adm){return `<div class="g"><div><label for="ic">Código da etiqueta</label><input id="ic"></div><div><label for="in">Descrição</label><input id="in"></div><div><label for="is">Setor</label><input id="is"></div><div><label for="ib">Exige biológico?</label><select id="ib"><option>Não</option><option>Sim</option></select></div><div><label for="il">Tem lúmen?</label><select id="il"><option>Não</option><option>Sim</option></select></div></div><div style="margin-top:8px"><label>Ciclos da AUTO 4 em que este item pode ir (você decide; deixe tudo desmarcado se ele não vai na AUTO 4)</label>${CICLOS4.map(c=>`<label style="display:inline-flex;gap:6px;align-items:center;margin:4px 14px 0 0"><input type="checkbox" class="ck4" value="${c[0]}"> ${c[1]}</label>`).join('')}</div><button class="btn" id="addi" style="margin-top:8px">${adm?'Cadastrar item':'Enviar solicitação'}</button><div id="msg2" style="margin-top:8px"></div>`}
+async function renderCad(){
+  VIEW='CAD';const adm=ME.perfil==='ADMIN';
+  try{CADS=(await getDocs(collection(db,'catalogo'))).docs.map(d=>({codigo:d.id,...d.data()}))}catch(e){CADS=[]}
+  CADS.sort((a,b)=>(stOf(a)==='PENDENTE'?0:1)-(stOf(b)==='PENDENTE'?0:1)||String(a.item).localeCompare(String(b.item),'pt-BR'));
+  const np=CADS.filter(c=>stOf(c)==='PENDENTE').length;
+  root.innerHTML=`${tabsHtml()}
+  <div class="card"><h2>Itens cadastrados</h2>
+   ${adm&&np?`<div class="aviso" style="display:block">Há ${np} solicitação(ões) de cadastro aguardando aprovação.</div>`:''}
+   <div class="g"><div><label for="fs">Status</label><select id="fs"><option value="TODOS">Todos</option>${Object.keys(STATUS).map(k=>`<option value="${k}">${STATUS[k][1]}</option>`).join('')}</select></div>
+   <div><label for="fb">Buscar (código, item ou setor)</label><input id="fb" autocomplete="off"></div></div>
+   <div class="tw"><table id="tcad"></table></div><div id="msgc" style="margin-top:8px"></div></div>
+  <div class="card" id="fcad"><h2>${adm?'Cadastrar item':'Solicitar cadastro de item'}</h2>${adm?'':'<p style="margin:0 0 8px;color:var(--mut)">A solicitação fica <b>pendente</b> até o administrador aprovar. Só depois o item pode ser lançado.</p>'}${formItem(adm)}</div>`;
+  bindTabs();$('fs').value=FS;$('fb').value=FB;tabela();
+  $('fs').onchange=()=>{FS=$('fs').value;tabela()};$('fb').oninput=()=>{FB=$('fb').value;tabela()};
+  $('addi').onclick=addCat;
+  $('il').onchange=()=>{const l=$('il').value==='Sim';document.querySelectorAll('.ck4').forEach(k=>{k.checked=l?k.value==='COMLUMEN':true})};
+  $('tcad').onclick=ev=>{const b=ev.target.closest('button[data-ac]');if(!b)return;const c=b.dataset.c;
+    if(b.dataset.ac==='ok')decidir(c,'APROVADO');else if(b.dataset.ac==='no')decidir(c,'RECUSADO');else editar(c)};
+}
+function tabela(){
+  const q=FB.trim().toLowerCase(),adm=ME.perfil==='ADMIN';
+  const l=CADS.filter(c=>(FS==='TODOS'||stOf(c)===FS)&&(!q||[c.codigo,c.item,c.setor].some(v=>String(v||'').toLowerCase().includes(q))));
+  $('tcad').innerHTML=l.length?'<tr><th>Código</th><th>Item</th><th>Setor</th><th>Biológico</th><th>Lúmen</th><th>Ciclos AUTO 4</th><th>Status</th>'+(adm?'<th></th>':'')+'</tr>'+l.map(c=>{
+    const st=stOf(c),sd=STATUS[st];
+    let o='';if(c.solicitadoPor)o+='Solicitado por '+esc(c.solicitadoPor)+(dtc(c.solicitadoEm)?' em '+dtc(c.solicitadoEm):'');
+    if(c.decididoPor)o+=(o?'<br>':'')+(st==='RECUSADO'?'Recusado':(c.solicitadoPor?'Solicitação aprovada':'Cadastrado'))+' por '+esc(c.decididoPor)+(dtc(c.decididoEm)?' em '+dtc(c.decididoEm):'');
+    if(st==='RECUSADO'&&c.motivoRecusa)o+='<br>Motivo: '+esc(c.motivoRecusa);
+    const bt=adm?(st==='PENDENTE'?`<button class="btn mini" data-ac="ok" data-c="${esc(c.codigo)}">Aprovar</button><button class="btn mini sec" data-ac="no" data-c="${esc(c.codigo)}">Recusar</button><button class="btn mini sec" data-ac="ed" data-c="${esc(c.codigo)}">Revisar</button>`:`<button class="btn mini sec" data-ac="ed" data-c="${esc(c.codigo)}">Editar</button>`):'';
+    return `<tr><td>${esc(c.codigo)}</td><td>${esc(c.item)}</td><td>${esc(c.setor)}</td><td>${c.bio?'Sim':'Não'}</td><td>${c.lumen?'Sim':'Não'}</td><td>${(c.ciclos||[]).map(k=>CURTO[k]||k).join(', ')||'—'}</td><td><span class="st ${sd[0]}">${sd[1]}</span>${o?`<span class="sub">${o}</span>`:''}</td>${adm?`<td>${bt}</td>`:''}</tr>`}).join(''):'<tr><td>Nenhum item encontrado.</td></tr>';
+}
+function editar(cod){
+  const c=CADS.find(y=>y.codigo===cod);if(!c)return;
+  $('ic').value=c.codigo;$('in').value=c.item||'';$('is').value=c.setor||'';$('ib').value=c.bio?'Sim':'Não';$('il').value=c.lumen?'Sim':'Não';
+  document.querySelectorAll('.ck4').forEach(k=>{k.checked=(c.ciclos||[]).includes(k.value)});
+  $('msg2').textContent=stOf(c)==='PENDENTE'?'Revise os dados e clique em "Cadastrar item" para aprovar com os ajustes.':'Altere o que precisar e clique em "Cadastrar item".';
+  $('fcad').scrollIntoView({behavior:'smooth'});
+}
+async function addCat(){
+  const adm=ME.perfil==='ADMIN',x=$('msg2'),c=$('ic').value.trim(),i=$('in').value.trim(),s=$('is').value.trim();
+  if(!c||!i)return x.textContent='Informe código e descrição.';
+  if(c.includes('/'))return x.textContent='O código não pode ter "/".';
+  const ex=CADS.find(y=>y.codigo===c);
+  if(!adm&&ex)return x.textContent='Este código já existe ('+STATUS[stOf(ex)][1].toLowerCase()+'). Peça ao administrador para alterar.';
+  const d={item:i,setor:s,bio:$('ib').value==='Sim',lumen:$('il').value==='Sim',ciclos:[...document.querySelectorAll('.ck4:checked')].map(k=>k.value)};
+  try{
+    if(adm){await setDoc(doc(db,'catalogo',c),{...d,status:'APROVADO',ativo:true,decididoPor:ME.mat,decididoEm:serverTimestamp(),motivoRecusa:''},{merge:true});
+      const n={codigo:c,...d},k=CAT.findIndex(y=>y.codigo===c);if(k>=0)CAT[k]=n;else CAT.push(n)}
+    else await setDoc(doc(db,'catalogo',c),{...d,status:'PENDENTE',ativo:false,solicitadoPor:ME.mat,solicitadoEm:serverTimestamp()});
+    await addDoc(collection(db,'auditoria'),{criadoEm:serverTimestamp(),matricula:ME.mat,acao:adm?'CADASTRO_ITEM':'SOLICITACAO_ITEM',detalhe:c+' · '+i});
+    const m=adm?'Item cadastrado e aprovado.'+(d.ciclos.length?' Liberado na AUTO 4 para: '+d.ciclos.map(k=>TIPOS.PEROXIDO[k]).join(', ')+'.':' Não liberado para a AUTO 4.'):'Solicitação enviada. Aguarde a aprovação do administrador.';
+    await renderCad();$('msg2').textContent=m;
+  }catch(e){x.textContent='Erro: '+(e.code||e.message)}
+}
+async function decidir(cod,st){
+  if(ME.perfil!=='ADMIN')return;let mot='';
+  if(st==='RECUSADO'){const r=prompt('Motivo da recusa (opcional):');if(r===null)return;mot=r.trim()}
+  const c=CADS.find(y=>y.codigo===cod);if(!c)return;
+  try{
+    await setDoc(doc(db,'catalogo',cod),{status:st,ativo:st==='APROVADO',decididoPor:ME.mat,decididoEm:serverTimestamp(),motivoRecusa:mot},{merge:true});
+    if(st==='APROVADO'){const n={codigo:cod,item:c.item,setor:c.setor,bio:c.bio,lumen:c.lumen,ciclos:c.ciclos},k=CAT.findIndex(y=>y.codigo===cod);if(k>=0)CAT[k]=n;else CAT.push(n)}
+    await addDoc(collection(db,'auditoria'),{criadoEm:serverTimestamp(),matricula:ME.mat,acao:st==='APROVADO'?'APROVACAO_ITEM':'RECUSA_ITEM',detalhe:cod+' · '+c.item+(mot?' | '+mot:'')});
+    await renderCad();$('msgc').textContent=st==='APROVADO'?'Solicitação aprovada.':'Solicitação recusada.';
+  }catch(e){$('msgc').textContent='Erro: '+(e.code||e.message)}
+}
+
+// ===== Indicadores =====
+const ATIPOS={...TIPOS.VAPOR,...TIPOS.PEROXIDO};
+const sp=d=>d*864e5+3*36e5; // 00:00 de Brasília (UTC-3) do dia civil d
+function periodo(){
+  const hoje=civil(now()),t=new Date(hoje*864e5),Y=t.getUTCFullYear(),M=t.getUTCMonth();
+  if(IND.per==='HOJE')return[sp(hoje),sp(hoje+1)];
+  if(IND.per==='7D')return[sp(hoje-6),sp(hoje+1)];
+  if(IND.per==='MES')return[sp(Date.UTC(Y,M,1)/864e5),sp(hoje+1)];
+  if(IND.per==='MESANT')return[sp(Date.UTC(Y,M-1,1)/864e5),sp(Date.UTC(Y,M,1)/864e5)];
+  return[sp(Date.parse(IND.de)/864e5),sp(Date.parse(IND.ate)/864e5+1)];
+}
+const lblDia=d=>{const t=new Date(d*864e5);return String(t.getUTCDate()).padStart(2,'0')+'/'+String(t.getUTCMonth()+1).padStart(2,'0')};
+function calc(rows,ini,fim){
+  const dias=Math.max(1,Math.round((fim-ini)/864e5)),R={dias,n:rows.length};
+  const cg=r=>!!CARGA[r.tipo]&&r.executor!=='ENGENHARIA',tot=r=>+r.total||0;
+  R.cargas=rows.filter(cg);R.itens=R.cargas.reduce((s,r)=>s+tot(r),0);
+  R.porAuto=AUTOS.map(a=>{const x=rows.filter(r=>r.autoclave===a.nome),c=x.filter(cg);return{nome:a.nome,ciclos:x.length,cargas:c.length,itens:c.reduce((s,r)=>s+tot(r),0)}});
+  R.porTurno=TURNOS.map(t=>[t,rows.filter(r=>r.turno===t).length]);
+  const tp={};rows.forEach(r=>{const k=(ATIPOS[r.tipo]||r.tipo)+(r.executor==='ENGENHARIA'?' (Engenharia)':'');tp[k]=(tp[k]||0)+1});
+  R.porTipo=Object.entries(tp).sort((a,b)=>b[1]-a[1]);
+  const sr={};rows.forEach(r=>{const d=civil(r.ms),k=dias>31?(new Date(d*864e5).getUTCFullYear()*12+new Date(d*864e5).getUTCMonth()):d;sr[k]=(sr[k]||0)+1});
+  R.serie=Object.keys(sr).map(Number).sort((a,b)=>a-b).map(k=>[dias>31?String(k%12+1).padStart(2,'0')+'/'+Math.floor(k/12):lblDia(k),sr[k]]);
+  const it={};R.cargas.forEach(r=>(r.itens||[]).forEach(i=>{it[i.item]=(it[i.item]||0)+(+i.qtd||0)}));
+  R.top=Object.entries(it).sort((a,b)=>b[1]-a[1]).slice(0,10);
+  const dc=rs=>new Set(rs.map(r=>civil(r.ms))).size;
+  R.conf=AUTOS.map(a=>{const x=rows.filter(r=>r.autoclave===a.nome),v=a.tipo==='VAPOR',bd=x.filter(r=>r.tipo==='BOWIE'),vl=x.filter(r=>r.bio==='Sim'&&r.motivoBio==='VALIDACAO'),vc=x.filter(r=>r.tipo==='VACUO');
+    return{nome:a.nome,vapor:v,bowie:bd.length,diasBowie:dc(bd),val:vl.length,diasVal:dc(vl),vacuo:vc.length,diasVac:dc(vc),pre:x.filter(r=>r.tipo==='PRE').length}});
+  R.lib=rows.filter(r=>r.liberacao);R.semPre=rows.filter(r=>r.semPre).length;R.eng=rows.filter(r=>r.executor==='ENGENHARIA').length;R.semMat=rows.length-R.cargas.length;
+  const bio=rows.filter(r=>r.bio==='Sim'),cb=R.cargas.filter(r=>r.bio==='Sim').length;
+  R.bio={n:bio.length,pct:R.cargas.length?Math.round(100*cb/R.cargas.length):0,
+    porMotivo:Object.keys(MOTIVOS).map(k=>[MOTIVOS[k],bio.filter(r=>r.motivoBio===k).length]),
+    porAuto:AUTOS.map(a=>[a.nome,bio.filter(r=>r.autoclave===a.nome).length]),
+    imp:R.cargas.filter(r=>r.implantavel===true||r.implantavel==='Sim').length,exigem:R.cargas.filter(r=>(r.itens||[]).some(i=>i.bio)).length};
+  R.ins=AUTOS.map(a=>{const x=rows.filter(r=>r.autoclave===a.nome);
+    if(a.tipo==='VAPOR'){const c=x.filter(r=>r.pcd);return{nome:a.nome,vapor:true,usos:c.length,lotes:[...new Set(c.map(r=>r.pcdId).filter(Boolean))]}}
+    return{nome:a.nome,vapor:false,usos:x.filter(cg).length,lotes:[...new Set(x.map(r=>r.agente).filter(Boolean))]}});
+  return R;
+}
+const pc=(a,b)=>b?Math.round(100*a/b)+'%':'—';
+const kp=(t,v)=>`<div class="kpi"><b>${t}</b><span>${v}</span></div>`;
+const bars=l=>{const mx=Math.max(1,...l.map(x=>x[1]));return l.length?l.map(x=>`<div class="bar"><em>${esc(x[0])}</em><i style="width:${Math.max(2,Math.round(240*x[1]/mx))}px"></i><b>${x[1]}</b></div>`).join(''):'<p class="mut">Sem dados no período.</p>'};
+const tb=(h,rs)=>`<div class="tw"><table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${rs.map(r=>`<tr>${r.map(x=>`<td>${x}</td>`).join('')}</tr>`).join('')}</table></div>`;
+function indHtml(R){
+  const D=R.dias,cf=R.conf.map(a=>[a.nome,a.vapor?`${a.diasBowie}/${D} dias (${pc(a.diasBowie,D)}) · ${a.bowie} ciclo(s)`:'—',`${a.diasVal}/${D} dias (${pc(a.diasVal,D)}) · ${a.val} biológico(s)`,a.vapor?`${a.vacuo} teste(s) em ${a.diasVac}/${D} dias`:'—',a.vapor?a.pre:'—']);
+  const e4=EST.AUTO_4||{};
+  return `<div class="kpis">${kp('Ciclos',R.n)}${kp('Cargas com material',R.cargas.length)}${kp('Itens processados',R.itens)}${kp('Biológicos',R.bio.n)}${kp('Liberações de bloqueio',R.lib.length)}</div>
+  <div class="card"><h2>Produção</h2><h3>Por autoclave</h3>${tb(['Autoclave','Ciclos','Cargas com material','Itens'],R.porAuto.map(a=>[a.nome,a.ciclos,a.cargas,a.itens]))}
+   <h3>${D>31?'Ciclos por mês':'Ciclos por dia'}</h3>${bars(R.serie)}<h3>Ciclos por turno</h3>${bars(R.porTurno)}<h3>Ciclos por tipo</h3>${bars(R.porTipo)}<h3>Itens mais processados</h3>${bars(R.top)}</div>
+  <div class="card"><h2>Conformidade dos controles</h2><div class="kpis">${kp('Cargas sem pré-aquecimento',R.semPre)}${kp('Ciclos sem material',R.semMat)}${kp('Ciclos da Engenharia clínica',R.eng)}</div>
+   ${tb(['Autoclave','Bowie-Dick','Validação com biológico','Teste de vácuo','Pré-aquecimentos'],cf)}
+   <p class="mut">"Dias" conta em quantos dias do período houve pelo menos um registro. Cargas sem pré-aquecimento só é contado nos ciclos salvos depois desta versão.</p>
+   <h3>Liberações de bloqueio${R.lib.length>15?' (últimas 15)':''}</h3>${R.lib.length?tb(['Data','Autoclave','Lote','Operador','Justificativa'],R.lib.slice(-15).reverse().map(r=>[dataHora(r.ms),esc(r.autoclave),r.lote,esc(r.operador),esc(r.liberacao)])):'<p class="mut">Nenhuma liberação no período.</p>'}</div>
+  <div class="card"><h2>Biológicos e implantáveis</h2><div class="kpis">${kp('Biológicos usados',R.bio.n)}${kp('Cargas com biológico',R.bio.pct+'%')}${kp('Cargas com implantável',R.bio.imp)}${kp('Cargas com item que exige biológico',R.bio.exigem)}</div>
+   <h3>Por motivo</h3>${bars(R.bio.porMotivo)}<h3>Por autoclave</h3>${bars(R.bio.porAuto)}</div>
+  <div class="card"><h2>Insumos</h2>${tb(['Autoclave','Cargas no período','Lotes usados no período','Situação atual'],R.ins.map(a=>{const e=EST[AUTOS.find(x=>x.nome===a.nome).id]||{};
+    return[a.nome,a.usos,a.lotes.length?esc(a.lotes.join(', ')):'—',a.vapor?'PCD: '+(e.pcd||0)+'/'+CFG.pcdMax+' reusos'+(e.pcdId?' (lote '+esc(e.pcdId)+')':''):'Agente: '+(e4.agVence?esc(agStat(e4).det):'não registrado')]}))}
+   <p class="mut">Vapor: PCD; AUTO 4: agente esterilizante (lote do copo).</p></div>`;
+}
+async function renderInd(){
+  VIEW='IND';
+  root.innerHTML=`${tabsHtml()}<div class="card"><h2>Indicadores</h2><div class="g">
+   <div><label for="ip">Período</label><select id="ip"><option value="HOJE">Hoje</option><option value="7D">Últimos 7 dias</option><option value="MES">Mês atual</option><option value="MESANT">Mês anterior</option><option value="PERS">Personalizado</option></select></div>
+   <div class="h" id="id1"><label for="ide">De</label><input type="date" id="ide"></div><div class="h" id="id2"><label for="iat">Até</label><input type="date" id="iat"></div>
+   <div><label for="ia">Autoclave</label><select id="ia"><option value="TODAS">Todas</option>${AUTOS.map(a=>`<option>${a.nome}</option>`).join('')}</select></div></div>
+   <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn" id="iatu">Atualizar</button><button class="btn sec" id="ixls">Baixar Excel</button></div><div id="imsg" style="margin-top:8px"></div></div><div id="ires"></div>`;
+  bindTabs();$('ip').value=IND.per;$('ia').value=IND.auto;$('ide').value=IND.de;$('iat').value=IND.ate;
+  const vis=()=>{$('id1').className=$('id2').className=$('ip').value==='PERS'?'':'h'};vis();
+  $('ip').onchange=()=>{IND.per=$('ip').value;vis();if(IND.per!=='PERS')atualizaInd()};
+  $('ia').onchange=()=>{IND.auto=$('ia').value;mostraInd()};
+  $('ide').onchange=()=>IND.de=$('ide').value;$('iat').onchange=()=>IND.ate=$('iat').value;
+  $('iatu').onclick=atualizaInd;$('ixls').onclick=baixarExcel;
+  await atualizaInd();
+}
+async function atualizaInd(){
+  const m=$('imsg');if(!m)return;
+  if(IND.per==='PERS'){IND.de=$('ide').value;IND.ate=$('iat').value;
+    if(!IND.de||!IND.ate)return m.textContent='Informe as duas datas.';
+    if(IND.de>IND.ate)return m.textContent='A data inicial é depois da final.';
+    if((Date.parse(IND.ate)-Date.parse(IND.de))/864e5>366)return m.textContent='Escolha no máximo 1 ano.'}
+  const[ini,fim]=periodo();m.textContent='Carregando…';
+  try{
+    const sn=await getDocs(query(collection(db,'ciclos'),where('criadoEm','>=',new Date(ini)),where('criadoEm','<',new Date(fim)),orderBy('criadoEm')));
+    IND.rows=sn.docs.map(d=>{const x=d.data();return{...x,id:d.id,ms:x.criadoEm&&x.criadoEm.toMillis?x.criadoEm.toMillis():0}});
+    await loadEst();
+  }catch(e){return m.textContent='Não foi possível carregar: '+(e.code||e.message)}
+  IND.ini=ini;IND.fim=fim;mostraInd();
+}
+function mostraInd(){
+  const m=$('imsg'),ini=IND.ini,fim=IND.fim;
+  IND.f=IND.auto==='TODAS'?IND.rows:IND.rows.filter(r=>r.autoclave===IND.auto);
+  IND.R=calc(IND.f,ini,fim);
+  IND.txt=lblDia(civil(ini))+' a '+lblDia(civil(fim-1))+' · '+(IND.auto==='TODAS'?'todas as autoclaves':IND.auto);
+  m.textContent='Período: '+IND.txt+' · '+IND.f.length+' ciclo(s)';
+  $('ires').innerHTML=indHtml(IND.R);
+}
+function resumoAoA(R){
+  const L=[['Indicadores da CME'],['Período',IND.txt],[],['Produção'],['Ciclos',R.n],['Cargas com material',R.cargas.length],['Itens processados',R.itens],[],['Autoclave','Ciclos','Cargas com material','Itens']];
+  R.porAuto.forEach(a=>L.push([a.nome,a.ciclos,a.cargas,a.itens]));
+  L.push([],['Ciclos por turno']);R.porTurno.forEach(x=>L.push(x));L.push([],['Ciclos por tipo']);R.porTipo.forEach(x=>L.push(x));L.push([],['Itens mais processados']);R.top.forEach(x=>L.push(x));
+  L.push([],['Conformidade'],['Autoclave','Bowie-Dick (ciclos)','Dias com Bowie-Dick','Validação (biológicos)','Dias com validação','Testes de vácuo','Dias com teste de vácuo','Pré-aquecimentos']);
+  R.conf.forEach(a=>L.push([a.nome,a.bowie,a.diasBowie,a.val,a.diasVal,a.vacuo,a.diasVac,a.pre]));
+  L.push(['Dias no período',R.dias],['Liberações de bloqueio',R.lib.length],['Cargas sem pré-aquecimento',R.semPre],['Ciclos sem material',R.semMat],['Ciclos da Engenharia clínica',R.eng]);
+  L.push([],['Biológicos e implantáveis'],['Biológicos usados',R.bio.n],['% das cargas com biológico',R.bio.pct],['Cargas com implantável',R.bio.imp],['Cargas com item que exige biológico',R.bio.exigem]);
+  R.bio.porMotivo.forEach(x=>L.push(['Motivo: '+x[0],x[1]]));
+  L.push([],['Insumos'],['Autoclave','Cargas','Lotes usados']);R.ins.forEach(a=>L.push([a.nome,a.usos,a.lotes.join(', ')]));
+  return L;
+}
+async function baixarExcel(){
+  const R=IND.R,m=$('imsg');if(!R)return;
+  const rows=IND.f,cic=[['Data/hora','Autoclave','Lote','Tipo','Executor','Turno','Matrícula','Operador','Reuso do PCD','Lote do PCD','Lote do agente','Biológico','Motivo do biológico','Lote do biológico','Implantável','Total de itens','Liberação (justificativa)','Sem pré-aquecimento']];
+  const ite=[['Data/hora','Autoclave','Lote','Tipo','Item','Setor','Qtd','Exige biológico']];
+  rows.forEach(r=>{cic.push([dataHora(r.ms),r.autoclave,r.lote,ATIPOS[r.tipo]||r.tipo,r.executor==='ENGENHARIA'?'Engenharia clínica':'CME',r.turno,r.matricula,r.operador,r.pcd||'',r.pcdId||'',r.agente||'',r.bio||'',r.motivoBio?(MOTIVOS[r.motivoBio]||r.motivoBio):'',r.loteBio||'',(r.implantavel===true||r.implantavel==='Sim')?'Sim':'Não',r.total||0,r.liberacao||'',r.semPre?'Sim':'']);
+    (r.itens||[]).forEach(i=>ite.push([dataHora(r.ms),r.autoclave,r.lote,ATIPOS[r.tipo]||r.tipo,i.item,i.setor||'',i.qtd,i.bio?'Sim':'Não']))});
+  const nome='Indicadores CME '+lblDia(civil(IND.ini))+' a '+lblDia(civil(IND.fim-1)),baixa=(blob,ext)=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nome.replace(/\//g,'-')+ext;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)};
+  m.textContent='Gerando arquivo…';
+  try{
+    const X=await import('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/xlsx.mjs'),wb=X.utils.book_new();
+    [['Resumo',resumoAoA(R)],['Ciclos',cic],['Itens',ite]].forEach(([n,a])=>X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(a),n));
+    baixa(new Blob([X.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),'.xlsx');
+    m.textContent='Excel gerado (abas Resumo, Ciclos e Itens).';
+  }catch(e){
+    // Sem acesso à biblioteca (rede do hospital): baixa só os ciclos em CSV, que o Excel abre
+    const csv='\ufeff'+cic.map(l=>l.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\r\n');
+    baixa(new Blob([csv],{type:'text/csv;charset=utf-8'}),'.csv');
+    m.textContent='Não consegui carregar o gerador de Excel. Baixei os ciclos em CSV, que abre no Excel.';
+  }
+}
+function agStat(e){
+  if(!e.agVence)return{nivel:1,c:'wr',g:'!',txt:'não registrado',msg:'Agente esterilizante não registrado. Use "Registrar troca do agente" para controlar validade e ciclos.',det:''};
+  const uso=e.agUso||0,rest=Math.max(0,AG.ciclos-uso),vd=civil(e.agVence),ant=naoUtil(vd)?2:1,dt=dataHora(e.agVence);
+  const porPrazo=now()>=e.agVence,porCiclo=uso>=AG.ciclos,r=fmtN(rest);
+  const det='Lote do agente: '+(e.agId||'—')+' · vence em '+dt+' · usados '+fmtN(uso)+' de '+AG.ciclos+' ciclos (restam '+r+').';
+  if(porPrazo||porCiclo)return{nivel:2,c:'er',g:'✖',txt:'vencido: trocar',msg:'AGENTE ESTERILIZANTE VENCIDO ('+(porPrazo?'prazo de '+AG.dias+' dias':AG.ciclos+' ciclos')+' esgotado). O equipamento descarta o que sobrou e pede agente novo. Troque o agente e registre a troca.',det};
+  const avPrazo=civil(now())>=vd-ant,avCiclo=rest<=AG.avisoCiclos;
+  if(avPrazo||avCiclo)return{nivel:1,c:'wr',g:'!',txt:'vence '+dt.slice(0,5)+' · restam '+r,msg:'ATENÇÃO: o agente esterilizante está perto do vencimento (vence em '+dt+'; restam '+r+' ciclos). Providencie um agente novo.',det};
+  return{nivel:0,c:'ok',g:'✔',txt:'vence '+dt.slice(0,5)+' · restam '+r,det};
+}
+async function trocarAgente(){
+  const e=EST[A.id]||{},g=agStat(e);
+  const id=prompt('Registrar troca do agente esterilizante da '+A.nome+'.\n\nInforme o lote do NOVO agente (como está na embalagem):');
+  if(id===null)return;const idn=id.trim();if(!idn)return msg('Informe o lote do novo agente.');
+  if(e.agVence&&g.nivel<2&&!confirm('O agente atual ainda está no prazo ('+g.det+'). Registrar a troca mesmo assim?'))return;
+  const t=now(),venc=t+AG.dias*864e5;
+  try{
+    await runTransaction(db,async tx=>{
+      tx.set(doc(db,'estado',A.id),{agId:idn,agIni:t,agVence:venc,agUso:0,agTrocaPor:ME.mat,atualizadoEm:serverTimestamp()},{merge:true});
+      tx.set(doc(collection(db,'auditoria')),{criadoEm:serverTimestamp(),autoclave:A.nome,matricula:ME.mat,acao:'TROCA_AGENTE',detalhe:'Agente anterior: '+(e.agId||'—')+' com '+fmtN(e.agUso||0)+' ciclos; novo agente: '+idn+' (vence em '+dataHora(venc)+')'});
+    });
+    await loadEst();render();publicaAlerta();msg('Troca registrada. Novo agente vence em '+dataHora(venc)+'.','o');
+  }catch(err){msg('Não foi possível registrar a troca: '+(err.code||err.message))}
+}
+// Resumo público (sem dados de pessoas) lido pelo script de e-mail
+async function publicaAlerta(){
+  try{const e=EST.AUTO_4||{};if(!e.agVence)return;const uso=e.agUso||0,vd=civil(e.agVence),ant=naoUtil(vd)?2:1;
+    await setDoc(doc(db,'alertas','auto4'),{lote:e.agId||'',venceMs:e.agVence,venceTxt:dataHora(e.agVence),venceDia:vd,avisoDia:vd-ant,uso,cap:AG.ciclos,restantes:Math.max(0,AG.ciclos-uso),avisoCiclos:AG.avisoCiclos,atualizadoEm:serverTimestamp()})}catch(err){}
+}
+setInterval(async()=>{if(ME&&!VIEW){try{await loadEst();painel()}catch(e){}}},60000);
+</script></body></html>

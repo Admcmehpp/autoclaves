@@ -3,7 +3,7 @@
 // Dos dados que já existem, este módulo só LÊ: colaboradores (nome do operador) e config/setores
 // (lista de setores das autoclaves, usada só enquanto a Termodesinfectora não tiver a lista própria).
 import {signOut} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import {doc,getDoc,getDocs,setDoc,addDoc,collection,runTransaction,serverTimestamp,query,where,orderBy} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import {doc,getDoc,getDocs,setDoc,addDoc,deleteDoc,collection,runTransaction,serverTimestamp,query,where,orderBy} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import {$,LOGO,ME,auth,civil,dataHora,db,dtc,esc,lblDia,msg,norm,now,root,setAviso,sp,tm} from './core.js';
 
 // ---------- Ajustes (altere aqui, no código) ----------
@@ -36,10 +36,18 @@ const liberado=(i,prog)=>i.pend||(i.progs||[]).includes(prog);
 // Peças com número (ex.: espaçador de TQT nº 15): cada peça é uma linha e tem a sua contagem de usos
 const refId=r=>String(r||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toUpperCase().replace(/[^0-9A-Z_-]+/g,'-').slice(0,40);
 const simNao=v=>['sim','s','x','1','true','verdadeiro'].includes(norm(v));
-const nomeIt=i=>esc(i.item)+(i.ref?' · nº '+esc(i.ref):'');
+const nomeIt=i=>esc(i.item)+(i.ref?' · nº '+esc(i.ref):'')+(i.tam?' · tam. '+esc(i.tam):'');
+// O que o técnico informa em cada peça: nº da peça, tamanho ou os dois
+const IDENT={'':'Nada (lança só a quantidade)',NUM:'Nº da peça',TAM:'Tamanho',AMBOS:'Nº da peça e tamanho'};
+const identOf=c=>c.pedeRef&&c.pedeTam?'AMBOS':c.pedeRef?'NUM':c.pedeTam?'TAM':'';
+const porPeca=c=>!!(c.pedeRef||c.pedeTam);
+// Planilha: "Nº", "Tamanho", "Nº e tamanho", "Nada" (e "Sim/Não" das versões anteriores) → código; null se não reconhecer
+function leIdent(t){const v=norm(t).replace(/[º°.]/g,'').replace(/\s+/g,' ').trim();if(!v||['nada','nao','-'].includes(v))return '';
+  const num=v==='sim'||/^(n|no|num|numero)( |$)/.test(v),tam=/(^| )tam(anho)?( |$)/.test(v);return num&&tam?'AMBOS':num?'NUM':tam?'TAM':null}
+const tamLista=t=>[...new Set(String(t||'').split(/[;\n]/).map(x=>x.trim().replace(/\s+/g,' ')).filter(Boolean))].slice(0,40);
 const temFaixa=c=>Number.isInteger(c.numDe)&&Number.isInteger(c.numAte);
 const faixaTxt=c=>temFaixa(c)?c.numDe+' a '+c.numAte:'';
-const infoCad=c=>[c.pedeRef?'pede nº da peça'+(temFaixa(c)?' ('+faixaTxt(c)+')':''):'',c.obs?'Obs.: '+c.obs:''].filter(Boolean).join(' · ');
+const infoCad=c=>[c.pedeRef?'pede nº da peça'+(temFaixa(c)?' ('+faixaTxt(c)+')':''):'',c.pedeTam?'pede tamanho'+((c.tamanhos||[]).length?' ('+c.tamanhos.join(', ')+')':''):'',c.obs?'Obs.: '+c.obs:''].filter(Boolean).join(' · ');
 // Lê "0-20", "0 a 20" ou "0 até 20" → [0,20]
 function leFaixa(t){t=String(t||'').trim();if(!t)return null;const m=t.match(/^(\d{1,6})\s*(?:-|a|até|ate)\s*(\d{1,6})$/i);if(!m)return false;const a=+m[1],b=+m[2];return a<=b?[a,b]:false}
 function turnoAuto(ms){
@@ -175,11 +183,11 @@ function poe(c,q){
   if(!pend&&!(c.programas||[]).includes(prog))return naoLib(c,prog);
   q=q||qtdSq();
   if(q>=30&&!confirm('Lançar '+q+' unidades de "'+c.item+'"?\n\nConfira se a quantidade está certa.'))return;
-  if(c.pedeRef&&!pend){
-    for(let k=0;k<q;k++)itens.push({item:c.item,setor:c.setor||'',qtd:1,pend:false,cod:String(c.codigo),progs:c.programas||[],pedeRef:true,numDe:temFaixa(c)?c.numDe:null,numAte:temFaixa(c)?c.numAte:null,ref:''});
+  if(porPeca(c)&&!pend){
+    for(let k=0;k<q;k++)itens.push({item:c.item,setor:c.setor||'',qtd:1,pend:false,cod:String(c.codigo),progs:c.programas||[],pedeRef:!!c.pedeRef,pedeTam:!!c.pedeTam,tamanhos:c.tamanhos||[],numDe:temFaixa(c)?c.numDe:null,numAte:temFaixa(c)?c.numAte:null,ref:'',tam:''});
     ULT=c.item;$('t_sq').value=1;$('previa').textContent='';$('t_sug').innerHTML='';$('t_novo').style.display='none';lista();
-    $('ultimo').innerHTML=`✔ <b>${esc(c.item)}</b> · ${q} peça(s). <b>Digite o número de cada peça</b> na lista abaixo${temFaixa(c)?' (de '+faixaTxt(c)+')':''}.${c.obs?'<br>Obs.: '+esc(c.obs):''}`;
-    const vz=[...document.querySelectorAll('#t_lista .trf')].find(x=>!x.value);if(vz)vz.focus();return}
+    $('ultimo').innerHTML=`✔ <b>${esc(c.item)}</b> · ${q} peça(s). <b>Informe ${c.pedeRef&&c.pedeTam?'o número e o tamanho':c.pedeRef?'o número':'o tamanho'} de cada peça</b> na lista abaixo${c.pedeRef&&temFaixa(c)?' (nº de '+faixaTxt(c)+')':''}.${c.obs?'<br>Obs.: '+esc(c.obs):''}`;
+    const vz=[...document.querySelectorAll('#t_lista .trf,#t_lista .ttm')].find(x=>!x.value);if(vz)vz.focus();return}
   let f=itens.find(i=>i.item===c.item);if(f)f.qtd=(+f.qtd||0)+q;else{f={item:c.item,setor:c.setor||'',qtd:q,pend,cod:String(c.codigo||''),progs:c.programas||[]};itens.push(f)}
   ULT=c.item;$('t_sq').value=1;$('previa').textContent='';$('t_sug').innerHTML='';$('t_novo').style.display='none';lista();
   $('ultimo').innerHTML=`✔ <b>${esc(c.item)}</b> · lançado <span class="big">+${q}</span> · total deste item no ciclo: <span class="big">${f.qtd}</span>${c.obs?'<br>Obs.: '+esc(c.obs):''}`;
@@ -219,19 +227,23 @@ const faixaLin=i=>i.numDe!=null&&i.numAte!=null?`<span class="mut" style="font-s
 function lista(){
   const t=$('t_lista');if(!t)return;let n=0;const prog=$('t_prog')?$('t_prog').value:'';
   t.innerHTML=itens.length?'<tr><th>Item</th><th>Setor</th><th>Qtd / nº da peça</th><th></th></tr>'+itens.map((i,k)=>{n+=+i.qtd||0;
-    const cel=i.pedeRef?`<input class="trf" data-k="${k}" value="${esc(i.ref)}" placeholder="nº da peça" maxlength="30" autocomplete="off" style="width:130px;min-height:36px"> ${faixaLin(i)}`:`<input type="number" min="1" value="${i.qtd}" data-k="${k}" class="q tq">`;
+    const tamCel=i.pedeTam?((i.tamanhos||[]).length?`<select class="ttm" data-k="${k}" style="width:130px;min-height:36px"><option value="">tamanho…</option>${i.tamanhos.map(t=>`<option ${t===i.tam?'selected':''}>${esc(t)}</option>`).join('')}</select>`:`<input class="ttm" data-k="${k}" value="${esc(i.tam)}" placeholder="tamanho" maxlength="20" autocomplete="off" style="width:110px;min-height:36px">`):'';
+  const cel=porPeca(i)?(i.pedeRef?`<input class="trf" data-k="${k}" value="${esc(i.ref)}" placeholder="nº da peça" maxlength="30" autocomplete="off" style="width:130px;min-height:36px"> `:'')+tamCel+' '+(i.pedeRef?faixaLin(i):''):`<input type="number" min="1" value="${i.qtd}" data-k="${k}" class="q tq">`;
     return `<tr class="${i.item===ULT?'ult':''}"><td>${esc(i.item)}${i.pend?' <span class="tag" style="background:#8a5a00;color:#fff">aguardando aprovação do cadastro</span>':''}${liberado(i,prog)?'':' <span class="tag">não liberado para este programa</span>'}</td><td>${esc(i.setor)}</td><td>${cel}</td><td><button class="x tx" data-d="${k}" aria-label="Remover">×</button></td></tr>`}).join(''):'';
   $('t_tot').textContent='Total de itens: '+n;
   t.querySelectorAll('.tq').forEach(i=>i.onchange=()=>{const it=itens[+i.dataset.k],v=Math.floor(+i.value);it.qtd=v>=1?Math.min(v,999):1;
     if(v>=30&&!confirm('Confirma '+v+' unidades de "'+it.item+'"?'))it.qtd=1;ULT=it.item;lista();$('ultimo').innerHTML='Quantidade de <b>'+esc(it.item)+'</b> corrigida para <span class="big">'+it.qtd+'</span>'});
+  t.querySelectorAll('.ttm').forEach(i=>{i.onchange=()=>setTam(+i.dataset.k,i.value);if(i.tagName==='INPUT')i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();i.blur()}}});
   t.querySelectorAll('.trf').forEach(i=>{i.onchange=()=>setRef(+i.dataset.k,i.value);i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();i.blur()}}});
   t.querySelectorAll('.tx').forEach(b=>b.onclick=()=>{itens.splice(+b.dataset.d,1);lista()})}
+function proxVazio(){const nx=[...document.querySelectorAll('#t_lista .trf,#t_lista .ttm')].find(x=>!x.value);if(nx)nx.focus();else if($('t_scan'))$('t_scan').focus()}
+function setTam(k,v){const it=itens[k];if(!it)return;it.tam=String(v||'').trim().replace(/\s+/g,' ').slice(0,20);lista();proxVazio()}
 function setRef(k,v){
   const it=itens[k];if(!it)return;v=String(v||'').trim().slice(0,30);it.ref=v;
   if(v&&it.numDe!=null&&it.numAte!=null){const n=Number(v);if(!/^\d+$/.test(v)||n<it.numDe||n>it.numAte){it.ref='';lista();return msg('Número inválido para '+it.item+': use de '+it.numDe+' a '+it.numAte+'.')}it.ref=String(n)}
   if(it.ref&&itens.some((o,j)=>j!==k&&o.pedeRef&&o.cod===it.cod&&refId(o.ref)===refId(it.ref))){const r=it.ref;it.ref='';lista();return msg('O nº '+r+' de '+it.item+' já está neste ciclo.')}
   lista();
-  const nx=[...document.querySelectorAll('#t_lista .trf')].find(x=>!x.value);if(nx)nx.focus();else if($('t_scan'))$('t_scan').focus()}
+  proxVazio()}
 // ---------- Salvar o ciclo (uma etapa: lança os itens, salva e imprime) ----------
 async function salvar(){
   const man=modoManual(),L=man?MANUAL:M;
@@ -243,8 +255,8 @@ async function salvar(){
   if(!eng&&!total)return msg('Lance ao menos um item.');
   const bl=its.filter(i=>!liberado(i,p.prog));
   if(bl.length)return msg('ITEM NÃO LIBERADO PARA "'+p.prog+'": '+bl.map(i=>i.item).join(', ')+'. Tire o item, troque o programa ou chame o enfermeiro para ajustar o cadastro.');
-  const pc=its.filter(i=>i.pedeRef),sem=pc.filter(i=>!i.ref);
-  if(sem.length)return msg('Digite o número de cada peça: '+[...new Set(sem.map(i=>i.item))].join(', ')+'.');
+  const pc=its.filter(porPeca),sem=pc.filter(i=>(i.pedeRef&&!i.ref)||(i.pedeTam&&!i.tam));
+  if(sem.length)return msg('Informe o número e/ou o tamanho de cada peça: '+[...new Set(sem.map(i=>i.item))].join(', ')+'.');
   msg('Salvando…','o');let lote=0;
   try{
     await runTransaction(db,async tx=>{
@@ -255,7 +267,7 @@ async function salvar(){
       lote=prox;
       tx.set(er,{lote:prox,atualizadoEm:serverTimestamp()},{merge:true});
       tx.set(doc(db,C.ciclos,idCiclo(L,prox)),{maquina:L.nome,maqId:L.id,lote:prox,programa:p.prog,executor:p.exe,turno:p.turno,matricula:p.mat,operador:cs.data().nome||'',registradoPor:ME.mat,
-        itens:its.map(i=>({item:i.item,setor:i.setor||'',qtd:+i.qtd,...(i.pend?{pend:true,cod:String(i.cod||'')}:{}),...(i.pedeRef?{cod:String(i.cod),ref:i.ref}:{})})),total,status:'CONCLUIDO',...(man?{abaOrigem:M.nome}:{}),criadoEm:serverTimestamp()});
+        itens:its.map(i=>({item:i.item,setor:i.setor||'',qtd:+i.qtd,...(i.pend?{pend:true,cod:String(i.cod||'')}:{}),...(porPeca(i)?{cod:String(i.cod),...(i.pedeRef?{ref:i.ref}:{}),...(i.pedeTam?{tam:i.tam}:{})}:{})})),total,status:'CONCLUIDO',...(man?{abaOrigem:M.nome}:{}),criadoEm:serverTimestamp()});
     });
     const sn=await getDoc(doc(db,C.ciclos,idCiclo(L,lote)));
     itens=[];ULT='';await loadEst();render();
@@ -321,6 +333,23 @@ async function reimprimir(n,onde){
     aud('REIMPRESSAO','Reimpressão',{maquina:L.nome,lote:+n});imprimir(sn.data(),true)}
   catch(e){msg('Não foi possível reimprimir: '+erro(e))}}
 
+// ===== Apagar itens do cadastro (um ou vários) — só enfermeiro (nível 2) e administrador =====
+let SEL=new Set(),LVIS=[];
+function barraSel(){
+  const b=$('t_delbar');if(!b)return;[...SEL].forEach(c=>{if(!CADS.some(y=>y.codigo===c))SEL.delete(c)});
+  const all=$('t_sall');if(all)all.checked=LVIS.length>0&&LVIS.every(c=>SEL.has(c));
+  b.innerHTML=SEL.size?`<div class="aviso" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0"><span>${SEL.size} item(ns) selecionado(s)</span><button class="btn mini" data-sel="apaga" type="button" style="background:#b3261e">Apagar selecionados</button><button class="btn mini sec" data-sel="limpa" type="button">Limpar seleção</button></div>`:''}
+async function apagaItens(cods){
+  if(ME.perfil==='OPERADOR')return;
+  const l=cods.map(c=>CADS.find(y=>y.codigo===c)).filter(Boolean),x=$('t_msgc');if(!l.length)return;
+  const nomes=l.slice(0,15).map(c=>'nº '+c.codigo+' · '+c.item).join('\n')+(l.length>15?'\n… e mais '+(l.length-15):'');
+  if(!confirm('APAGAR '+l.length+' item(ns) do cadastro?\n\n'+nomes+'\n\nO item some da lista e não pode mais ser lançado. Os ciclos que já usaram o item continuam no histórico com o nome dele. Não dá para desfazer.'))return;
+  let ok=0;const er=[];
+  for(const[j,c]of l.entries()){x.textContent='Apagando '+(j+1)+' de '+l.length+'…';
+    try{await deleteDoc(doc(db,C.itens,c.codigo));SEL.delete(c.codigo);ok++}catch(e){er.push(c.codigo+' ('+(e.code||e.message)+')')}}
+  try{await addDoc(collection(db,C.aud),{criadoEm:serverTimestamp(),matricula:ME.mat,acao:'ITEM_APAGADO',detalhe:l.map(c=>c.codigo+' · '+c.item).join('; ').slice(0,900)})}catch(e){}
+  await bumpCat();
+  await renderCad();$('t_msgc').textContent=ok+' item(ns) apagado(s).'+(er.length?' Não consegui apagar: '+er.join(', ')+'.':'')}
 // ---------- Cadastro: itens (com programas liberados) e setores — nível 2 ----------
 const STATUS={APROVADO:['ok','Aprovado'],PENDENTE:['pe','Pendente'],RECUSADO:['re','Recusado']};
 const stOf=c=>c.status||'APROVADO';
@@ -336,12 +365,12 @@ async function renderCad(){
    ${semP?`<div class="aviso" style="display:block">Há ${semP} item(ns) aprovado(s) sem nenhum programa liberado. Eles não podem ser lançados em ciclo nenhum até você marcar os programas (botão "Editar").</div>`:''}
    <div class="g"><div><label for="t_fs">Status</label><select id="t_fs"><option value="TODOS">Todos</option>${Object.keys(STATUS).map(k=>`<option value="${k}">${STATUS[k][1]}</option>`).join('')}</select></div>
    <div><label for="t_fbu">Buscar (código, item, setor ou programa)</label><input id="t_fbu" autocomplete="off"></div></div>
-   <div class="tw"><table id="t_tcad"></table></div><div id="t_msgc" style="margin-top:8px"></div></div>
+   <div id="t_delbar" style="margin-top:8px"></div><div class="tw"><table id="t_tcad"></table></div><div id="t_msgc" style="margin-top:8px"></div></div>
   <div class="card" id="t_fcad"><h2>Cadastrar item</h2><p style="margin:0 0 8px;color:var(--mut)">Esta lista é só da termodesinfectora (não mexe nos itens das autoclaves). Deixe o código vazio para o sistema dar o próximo número, ou digite o código da etiqueta. Marque em quais programas o item pode ir: na tela do ciclo, o item só é aceito nesses programas.</p>
    <div class="g"><div><label for="t_ic2">Nº / código (vazio = próximo número)</label><input id="t_ic2" placeholder="automático" autocomplete="off"></div><div><label for="t_in2">Descrição</label><input id="t_in2" maxlength="80" autocomplete="off"></div>
    <div><label for="t_is2">Setor</label>${selSetor('t_is2')}</div></div>
    <div style="margin-top:8px"><label>Programas em que este item pode ir</label>${progsCad().map(p=>`<label style="display:inline-flex;gap:6px;align-items:center;margin:4px 14px 0 0;font-weight:500;color:var(--tx)"><input type="checkbox" class="tck" value="${esc(p)}" style="width:auto;min-height:0"> ${esc(p)}</label>`).join('')}</div>
-   <div class="g" style="margin-top:8px"><div><label for="t_iref">Pede o número da peça?</label><select id="t_iref"><option>Não</option><option>Sim</option></select></div><div><label for="t_nde">Números das peças: de</label><input id="t_nde" inputmode="numeric" autocomplete="off" placeholder="ex.: 0"></div><div><label for="t_nate">até</label><input id="t_nate" inputmode="numeric" autocomplete="off" placeholder="ex.: 20"></div></div>
+   <div class="g" style="margin-top:8px"><div><label for="t_iref">Ao lançar, o técnico informa</label><select id="t_iref">${Object.keys(IDENT).map(k=>`<option value="${k}">${IDENT[k]}</option>`).join('')}</select></div><div><label for="t_nde">Números das peças: de</label><input id="t_nde" inputmode="numeric" autocomplete="off" placeholder="ex.: 0"></div><div><label for="t_nate">até</label><input id="t_nate" inputmode="numeric" autocomplete="off" placeholder="ex.: 20"></div><div><label for="t_itam">Tamanhos que existem (opcional, separe com ;)</label><input id="t_itam" maxlength="200" autocomplete="off" placeholder="ex.: 3,0; 3,5; 4,0"></div></div>
    <div style="margin-top:8px"><label for="t_iobs">Observação (aparece para o técnico ao lançar o item)</label><input id="t_iobs" maxlength="200" autocomplete="off"></div>
    <button class="btn" id="t_addi" style="margin-top:8px">Cadastrar item</button> <button class="btn sec" id="t_limpa" type="button" style="margin-top:8px">Limpar formulário</button><div id="t_msg2" style="margin-top:8px"></div></div>
   <div class="card"><h2>Cadastrar vários itens por planilha</h2><p class="mut" style="margin:0 0 8px">1) Baixe o modelo em Excel. 2) Preencha uma linha por item (a aba "Listas" do modelo mostra os programas e setores válidos). 3) Envie o arquivo: o sistema mostra um resumo e só importa depois que você confirmar. Linha com o mesmo código de um item existente atualiza esse item.</p>
@@ -351,28 +380,33 @@ async function renderCad(){
   bindTabs();$('t_fs').value=FS;$('t_fbu').value=FB;tabela();
   $('t_fs').onchange=()=>{FS=$('t_fs').value;tabela()};$('t_fbu').oninput=()=>{FB=$('t_fbu').value;tabela()};
   $('t_addi').onclick=addCat;$('t_limpa').onclick=limpaForm;$('t_mod').onclick=baixaModelo;$('t_arq').onchange=lePlanilha;
-  $('t_nde').oninput=$('t_nate').oninput=()=>{if($('t_nde').value.trim()||$('t_nate').value.trim())$('t_iref').value='Sim'};
+  $('t_nde').oninput=$('t_nate').oninput=()=>{if(($('t_nde').value.trim()||$('t_nate').value.trim())&&!/NUM|AMBOS/.test($('t_iref').value))$('t_iref').value=$('t_iref').value==='TAM'?'AMBOS':'NUM'};
+  $('t_itam').oninput=()=>{if($('t_itam').value.trim()&&!/TAM|AMBOS/.test($('t_iref').value))$('t_iref').value=$('t_iref').value==='NUM'?'AMBOS':'TAM'};
+  $('t_tcad').onchange=ev=>{const k=ev.target;if(k.id==='t_sall'){LVIS.forEach(c=>k.checked?SEL.add(c):SEL.delete(c));tabela();return}if(k.classList.contains('t_sel')){k.checked?SEL.add(k.dataset.c):SEL.delete(k.dataset.c);barraSel()}};
+  $('t_delbar').onclick=ev=>{const b=ev.target.closest('button[data-sel]');if(!b)return;if(b.dataset.sel==='apaga')apagaItens([...SEL]);else{SEL.clear();tabela()}};
   $('t_tcad').onclick=ev=>{const b=ev.target.closest('button[data-ac]');if(!b)return;const c=b.dataset.c;
+    if(b.dataset.ac==='del')return apagaItens([c]);
     if(b.dataset.ac==='ok')decidir(c,'APROVADO');else if(b.dataset.ac==='no')decidir(c,'RECUSADO');else editar(c)};
   if($('t_adds')){$('t_adds').onclick=addSetor;listaSetores();$('t_slist').onclick=ev=>{const b=ev.target.closest('button[data-s]');if(b)tiraSetor(b.dataset.s)}}}
 function tabela(){
   const q=FB.trim().toLowerCase();
   const l=CADS.filter(c=>(FS==='TODOS'||stOf(c)===FS)&&(!q||[c.codigo,c.item,c.setor,(c.programas||[]).join(' ')].some(v=>String(v||'').toLowerCase().includes(q))));
-  $('t_tcad').innerHTML=l.length?'<tr><th>Código</th><th>Item</th><th>Setor</th><th>Programas liberados</th><th>Status</th><th></th></tr>'+l.map(c=>{
+  LVIS=l.map(c=>c.codigo);
+  $('t_tcad').innerHTML=l.length?'<tr><th><input type="checkbox" id="t_sall" title="Selecionar todos da lista" aria-label="Selecionar todos da lista" style="width:auto;min-height:0;margin:0"></th><th>Código</th><th>Item</th><th>Setor</th><th>Programas liberados</th><th>Status</th><th></th></tr>'+l.map(c=>{
     const st=stOf(c),sd=STATUS[st]||STATUS.PENDENTE,pl=c.programas||[];let o='';
     if(c.solicitadoPor)o+='Solicitado por '+esc(c.solicitadoPor)+(dtc(c.solicitadoEm)?' em '+dtc(c.solicitadoEm):'');
     if(c.decididoPor)o+=(o?'<br>':'')+(st==='RECUSADO'?'Recusado':(c.solicitadoPor?'Solicitação aprovada':'Cadastrado'))+' por '+esc(c.decididoPor)+(dtc(c.decididoEm)?' em '+dtc(c.decididoEm):'');
     if(st==='RECUSADO'&&c.motivoRecusa)o+='<br>Motivo: '+esc(c.motivoRecusa);
     const bt=st==='PENDENTE'?`<button class="btn mini" data-ac="ok" data-c="${esc(c.codigo)}">Aprovar</button><button class="btn mini sec" data-ac="no" data-c="${esc(c.codigo)}">Recusar</button><button class="btn mini sec" data-ac="ed" data-c="${esc(c.codigo)}">Revisar</button>`:`<button class="btn mini sec" data-ac="ed" data-c="${esc(c.codigo)}">Editar</button>`;
-    return `<tr><td>${esc(c.codigo)}</td><td>${esc(c.item)}${infoCad(c)?'<span class="sub">'+esc(infoCad(c))+'</span>':''}</td><td>${esc(c.setor)}</td><td>${pl.length?esc(pl.join(', ')):'<span style="color:var(--er);font-weight:600">nenhum</span>'}${st==='PENDENTE'&&pl.length?'<span class="sub">sugerido na solicitação</span>':''}</td><td><span class="st ${sd[0]}">${sd[1]}</span>${o?`<span class="sub">${o}</span>`:''}</td><td>${bt}</td></tr>`}).join(''):'<tr><td>Nenhum item encontrado.</td></tr>'}
-function limpaForm(){$('t_ic2').value='';$('t_in2').value='';$('t_is2').value='';$('t_iref').value='Não';$('t_nde').value='';$('t_nate').value='';$('t_iobs').value='';document.querySelectorAll('.tck').forEach(k=>{k.checked=false});$('t_msg2').textContent=''}
+    return `<tr><td><input type="checkbox" class="t_sel" data-c="${esc(c.codigo)}" aria-label="Selecionar ${esc(c.item)}" ${SEL.has(c.codigo)?'checked':''} style="width:auto;min-height:0;margin:0"></td><td>${esc(c.codigo)}</td><td>${esc(c.item)}${infoCad(c)?'<span class="sub">'+esc(infoCad(c))+'</span>':''}</td><td>${esc(c.setor)}</td><td>${pl.length?esc(pl.join(', ')):'<span style="color:var(--er);font-weight:600">nenhum</span>'}${st==='PENDENTE'&&pl.length?'<span class="sub">sugerido na solicitação</span>':''}</td><td><span class="st ${sd[0]}">${sd[1]}</span>${o?`<span class="sub">${o}</span>`:''}</td><td>${bt}<button class="btn mini sec" data-ac="del" data-c="${esc(c.codigo)}" style="color:var(--er);border-color:var(--er)">Apagar</button></td></tr>`}).join(''):'<tr><td>Nenhum item encontrado.</td></tr>';barraSel()}
+function limpaForm(){$('t_ic2').value='';$('t_in2').value='';$('t_is2').value='';$('t_iref').value='';$('t_itam').value='';$('t_nde').value='';$('t_nate').value='';$('t_iobs').value='';document.querySelectorAll('.tck').forEach(k=>{k.checked=false});$('t_msg2').textContent=''}
 function editar(cod){
   const c=CADS.find(y=>y.codigo===cod);if(!c)return;
   $('t_ic2').value=c.codigo;$('t_in2').value=c.item||'';
   const s=$('t_is2');if(s.tagName==='SELECT'&&c.setor&&![...s.options].some(o=>o.value===c.setor)){const o=document.createElement('option');o.textContent=c.setor;s.appendChild(o)}
   s.value=c.setor||'';
   document.querySelectorAll('.tck').forEach(k=>{k.checked=(c.programas||[]).includes(k.value)});
-  $('t_iref').value=c.pedeRef?'Sim':'Não';$('t_nde').value=temFaixa(c)?c.numDe:'';$('t_nate').value=temFaixa(c)?c.numAte:'';$('t_iobs').value=c.obs||'';
+  $('t_iref').value=identOf(c);$('t_itam').value=(c.tamanhos||[]).join('; ');$('t_nde').value=temFaixa(c)?c.numDe:'';$('t_nate').value=temFaixa(c)?c.numAte:'';$('t_iobs').value=c.obs||'';
   const fora=(c.programas||[]).filter(p=>!progsCad().includes(p));
   $('t_msg2').textContent=(stOf(c)==='PENDENTE'?'Revise os dados e os programas e clique em "Cadastrar item" para aprovar com os ajustes.':'Altere o que precisar e clique em "Cadastrar item".')+(fora.length?' Atenção: este item estava liberado para programa(s) que não existem mais na lista: '+fora.join(', ')+'.':'');
   $('t_fcad').scrollIntoView({behavior:'smooth'})}
@@ -383,12 +417,12 @@ async function addCat(){
   if(!s)return x.textContent='Escolha o setor.';
   if(!pr.length)return x.textContent='Marque ao menos um programa em que o item pode ir.';
   if(c&&/[\/\s]/.test(c))return x.textContent='O código não pode ter "/" nem espaço.';
-  const pedeRef=$('t_iref').value==='Sim',da=$('t_nde').value.trim(),ate=$('t_nate').value.trim(),obs=$('t_iobs').value.trim().replace(/\s+/g,' ').slice(0,200);let numDe=null,numAte=null;
-  if(da||ate){if(!/^\d+$/.test(da)||!/^\d+$/.test(ate)||+da>+ate)return x.textContent='Números das peças: preencha "de" e "até" com números inteiros (ex.: de 0 até 20), ou deixe os dois vazios.';if(!pedeRef)return x.textContent='Para usar a faixa de números, marque "Pede o número da peça? Sim".';numDe=+da;numAte=+ate}
+  const idt=$('t_iref').value,pedeRef=/NUM|AMBOS/.test(idt),pedeTam=/TAM|AMBOS/.test(idt),tamanhos=pedeTam?tamLista($('t_itam').value):[],da=$('t_nde').value.trim(),ate=$('t_nate').value.trim(),obs=$('t_iobs').value.trim().replace(/\s+/g,' ').slice(0,200);let numDe=null,numAte=null;
+  if(da||ate){if(!/^\d+$/.test(da)||!/^\d+$/.test(ate)||+da>+ate)return x.textContent='Números das peças: preencha "de" e "até" com números inteiros (ex.: de 0 até 20), ou deixe os dois vazios.';if(!pedeRef)return x.textContent='Para usar a faixa de números, escolha "Nº da peça" ou "Nº da peça e tamanho".';numDe=+da;numAte=+ate}
   const dup=CADS.find(y=>y.codigo!==c&&norm(y.item)===norm(i)&&stOf(y)!=='RECUSADO');
   if(dup&&!confirm('Já existe o item nº '+dup.codigo+' com essa descrição ('+dup.item+'). Cadastrar mesmo assim?'))return;
   try{
-    const d={item:i,setor:s,programas:pr,obs,pedeRef,numDe,numAte,status:'APROVADO',ativo:true,decididoPor:ME.mat,decididoEm:serverTimestamp(),motivoRecusa:''};
+    const d={item:i,setor:s,programas:pr,obs,pedeRef,pedeTam,tamanhos,numDe,numAte,status:'APROVADO',ativo:true,decididoPor:ME.mat,decididoEm:serverTimestamp(),motivoRecusa:''};
     if(!c)c=String(await criaComNumero(d));else{await setDoc(doc(db,C.itens,c),d,{merge:true});bumpCat()}
     aud('CADASTRO_ITEM',c+' · '+i+' · '+pr.join(', '));
     await renderCad();$('t_msg2').textContent='Item nº '+c+' cadastrado e aprovado. Liberado para: '+pr.join(', ')+'.';
@@ -405,11 +439,11 @@ async function decidir(cod,st){
     await renderCad();$('t_msgc').textContent=st==='APROVADO'?'Solicitação aprovada.':'Solicitação recusada.';
   }catch(e){$('t_msgc').textContent='Erro: '+erro(e)}}
 // ---------- Cadastro de vários itens por planilha (Excel) ----------
-const COLS=['Código (opcional)','Descrição','Setor','Programas (separe com ;)','Observação','Pede número da peça (Sim/Não)','Números das peças (ex.: 0-20)'];
+const COLS=['Código (opcional)','Descrição','Setor','Programas (separe com ;)','Observação','Informar ao lançar (Nada / Nº / Tamanho / Nº e tamanho)','Números das peças (ex.: 0-20)','Tamanhos (separe com ;)'];
 let IMP=[];
 async function baixaModelo(){
   try{const X=await import(XLSXURL),wb=X.utils.book_new();
-    X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet([COLS,['','Espaçador de TQT',SETORES[0]||'UTI',PROGS[0]||'','Conferir o número gravado na peça','Sim','0-20'],['','Peça numerada sem faixa',SETORES[0]||'UTI',progsCad().slice(0,2).join('; '),'','Sim',''],['','Cuba rim',SETORES[0]||'UTI',progsCad().join('; '),'','Não','']]),'Itens');
+    X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet([COLS,['','Espaçador de TQT',SETORES[0]||'UTI',PROGS[0]||'','Conferir o número gravado na peça','Nº e tamanho','0-20','3,0; 3,5; 4,0'],['','Peça só com tamanho',SETORES[0]||'UTI',progsCad().slice(0,2).join('; '),'','Tamanho','','P; M; G'],['','Cuba rim',SETORES[0]||'UTI',progsCad().join('; '),'','Nada','','']]),'Itens');
     X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet([['Programas válidos'],...progsCad().map(p=>[p]),[],['Setores'],...SETORES.map(x=>[x])]),'Listas');
     X.writeFile(wb,'Modelo itens termodesinfectora.xlsx')}
   catch(e){$('t_imp').textContent='Não consegui gerar o modelo: '+(e.message||e)}}
@@ -418,7 +452,7 @@ async function lePlanilha(){
   try{
     const X=await import(XLSXURL),wb=X.read(await f.arrayBuffer()),rows=X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''});
     const cab=(rows[0]||[]).map(h=>norm(h)),col=k=>cab.findIndex(h=>h.startsWith(k));
-    const ci={cod:col('codigo'),item:col('descricao'),setor:col('setor'),prog:col('programa'),obs:col('observacao'),ref:col('pede'),fx:col('numeros')};
+    const ci={cod:col('codigo'),item:col('descricao'),setor:col('setor'),prog:col('programa'),obs:col('observacao'),ref:col('informar')>=0?col('informar'):col('pede'),tam:col('tamanhos'),fx:col('numeros')};
     if(ci.item<0)return x.textContent='Não encontrei a coluna "Descrição" na primeira linha. Use o modelo.';
     const erros=[],vistos=new Set();
     rows.slice(1).forEach((r,j)=>{
@@ -427,13 +461,14 @@ async function lePlanilha(){
       const e=[];if(!item)e.push('sem descrição');if(!setor)e.push('sem setor');
       const pr=[];g('prog').split(/[;\n]/).map(v=>v.trim()).filter(Boolean).forEach(v=>{const m=progsCad().find(p=>norm(p)===norm(v));if(m){if(!pr.includes(m))pr.push(m)}else e.push('programa "'+v+'" não existe')});
       if(!pr.length&&!e.some(z=>z.startsWith('programa')))e.push('sem programa');
-      const pedeRef=simNao(g('ref')),fx=leFaixa(g('fx'));
-      if(fx===false)e.push('números das peças inválidos (use ex.: 0-20)');else if(fx&&!pedeRef)e.push('números das peças exigem "Pede número da peça = Sim"');
+      const id=leIdent(g('ref')),pedeRef=!!id&&/NUM|AMBOS/.test(id),pedeTam=!!id&&/TAM|AMBOS/.test(id),tamanhos=pedeTam?tamLista(g('tam')):[],fx=leFaixa(g('fx'));
+      if(id===null)e.push('coluna "Informar ao lançar" com valor desconhecido: '+g('ref'));
+      if(fx===false)e.push('números das peças inválidos (use ex.: 0-20)');else if(fx&&!pedeRef)e.push('números das peças exigem "Nº" ou "Nº e tamanho"');
       if(cod&&cod.includes('/'))e.push('código com "/"');
       const k=cod||'#'+norm(item);if(vistos.has(k))e.push('repetido na planilha');vistos.add(k);
       if(e.length)return erros.push('Linha '+lin+' ('+(item||'?')+'): '+e.join(', '));
       const ex=cod?CADS.find(c=>c.codigo===cod):null,dup=!cod?CADS.find(c=>norm(c.item)===norm(item)&&stOf(c)!=='RECUSADO'):null;
-      IMP.push({lin,cod,item,setor,programas:pr,obs:g('obs').replace(/\s+/g,' ').slice(0,200),pedeRef,numDe:fx?fx[0]:null,numAte:fx?fx[1]:null,acao:ex?'ATUALIZA':dup?'PULA':'NOVO',dup})});
+      IMP.push({lin,cod,item,setor,programas:pr,obs:g('obs').replace(/\s+/g,' ').slice(0,200),pedeRef,pedeTam,tamanhos,numDe:fx?fx[0]:null,numAte:fx?fx[1]:null,acao:ex?'ATUALIZA':dup?'PULA':'NOVO',dup})});
     const nv=IMP.filter(i=>i.acao==='NOVO').length,at=IMP.filter(i=>i.acao==='ATUALIZA').length,pl=IMP.filter(i=>i.acao==='PULA');
     const fora=[...new Set(IMP.filter(i=>i.acao!=='PULA').map(i=>i.setor).filter(v=>SETORES.length&&!SETORES.some(y=>norm(y)===norm(v))))];
     let t='Arquivo: '+f.name+'\nItens novos: '+nv+'\nItens que serão atualizados (mesmo código): '+at;
@@ -447,7 +482,7 @@ async function importa(){
   const l=IMP.filter(i=>i.acao!=='PULA'),x=$('t_imp');if(!l.length||!confirm('Importar '+l.length+' item(ns) já aprovados?'))return;
   let ok=0;const er=[];
   for(const[j,i]of l.entries()){x.textContent='Importando '+(j+1)+' de '+l.length+'…';
-    const d={item:i.item,setor:i.setor,programas:i.programas,obs:i.obs,pedeRef:i.pedeRef,numDe:i.numDe,numAte:i.numAte,status:'APROVADO',ativo:true,decididoPor:ME.mat,decididoEm:serverTimestamp(),motivoRecusa:''};
+    const d={item:i.item,setor:i.setor,programas:i.programas,obs:i.obs,pedeRef:i.pedeRef,pedeTam:i.pedeTam,tamanhos:i.tamanhos,numDe:i.numDe,numAte:i.numAte,status:'APROVADO',ativo:true,decididoPor:ME.mat,decididoEm:serverTimestamp(),motivoRecusa:''};
     try{if(i.cod)await setDoc(doc(db,C.itens,i.cod),d,{merge:true});else{const n=await criaComNumero(d);CADS.push({codigo:String(n),...d})}ok++}
     catch(e){er.push('Linha '+i.lin+' ('+i.item+'): '+erro(e))}}
   bumpCat();aud('IMPORTACAO_ITENS',ok+' item(ns) pela planilha');IMP=[];
@@ -557,9 +592,9 @@ async function baixarExcel(){
   const R=IND.R,m=$('t_imsg');if(!R)return;
   const onde=r=>ehManual(r)?'Limpeza manual':r.maquina;
   const cic=[['Data/hora (registro)','Onde','Lote','Programa','Executor','Turno','Matrícula','Operador','Total de itens','Situação','Motivo da falha','Observação da falha','Falha sinalizada por','Revisão da falha','Revisado por']];
-  const ite=[['Data/hora (registro)','Onde','Lote','Programa','Item','Setor','Qtd','Nº da peça','Situação']];
+  const ite=[['Data/hora (registro)','Onde','Lote','Programa','Item','Setor','Qtd','Nº da peça','Tamanho','Situação']];
   IND.f.forEach(r=>{cic.push([dataHora(r.ms),onde(r),r.lote,r.programa,r.executor==='ENGENHARIA'?'Engenharia clínica':'CME',r.turno,r.matricula,r.operador,r.total||0,SIT[r.status]||r.status,r.motivoFalha||'',r.obsFalha||'',r.sinalizadoPor||'',r.revisao?((SREV[r.revisao]||[])[1]||r.revisao):'',r.revisadoPor||'']);
-    (r.itens||[]).forEach(i=>{const z=resItem(i);ite.push([dataHora(r.ms),onde(r),r.lote,r.programa,z.item,z.setor,i.qtd,i.ref||'',perdeu(r)?'Falha confirmada':SIT[r.status]||r.status])})});
+    (r.itens||[]).forEach(i=>{const z=resItem(i);ite.push([dataHora(r.ms),onde(r),r.lote,r.programa,z.item,z.setor,i.qtd,i.ref||'',i.tam||'',perdeu(r)?'Falha confirmada':SIT[r.status]||r.status])})});
   const res=[['Indicadores da termodesinfectora'],['Período',IND.txt],[],['Ciclos na máquina (CME)',R.cme],['Limpezas manuais',R.man],['Itens processados (máquina + manual)',R.itens],['Itens na limpeza manual',R.itensMan],['Ciclos da Engenharia clínica',R.eng],['Falhas registradas',R.fal.length],['Falhas confirmadas',R.falConf.length],['Falhas aguardando revisão',R.falPend],['Peças em ciclos com falha confirmada',R.pecasPerdidas],[],['Onde','Registros da CME','Itens','Ciclos da Engenharia','Falhas confirmadas']];
   R.porMaq.forEach(a=>res.push([a.nome,a.cme,a.itens,a.eng,a.fal]));
   res.push([],['Por programa']);R.porProg.forEach(x=>res.push(x));res.push([],['Itens por setor']);R.itensSetor.forEach(x=>res.push(x));res.push([],['Itens por turno']);R.itensTurno.forEach(x=>res.push(x));res.push([],['Itens mais processados']);R.top.forEach(x=>res.push(x));

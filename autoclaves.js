@@ -443,13 +443,14 @@ async function renderCad(){
   root.innerHTML=`${tabsHtml()}
   <div class="card"><h2>Itens cadastrados</h2>
    ${adm&&np?`<div class="aviso" style="display:block">Há ${np} solicitação(ões) de cadastro aguardando aprovação.</div>`:''}
-   <div class="g"><div><label for="fs">Status</label><select id="fs"><option value="TODOS">Todos</option>${Object.keys(STATUS).map(k=>`<option value="${k}">${STATUS[k][1]}</option>`).join('')}</select></div>
+   <div class="g"><div><label for="fm">Mostrar</label><select id="fm"><option value="ULT">Últimos 5 cadastrados</option><option value="TODOS">Todos</option></select></div><div><label for="fs">Status</label><select id="fs"><option value="TODOS">Todos</option>${Object.keys(STATUS).map(k=>`<option value="${k}">${STATUS[k][1]}</option>`).join('')}</select></div>
    <div><label for="fb">Buscar (código, item ou setor)</label><input id="fb" autocomplete="off"></div></div>
-   <div id="a_delbar" style="margin-top:8px"></div><div class="tw"><table id="tcad"></table></div><div id="msgc" style="margin-top:8px"></div></div>
+   <div id="a_delbar" style="margin-top:8px"></div><div class="tw"><table id="tcad"></table></div><div id="mais" style="margin-top:6px"></div><div id="msgc" style="margin-top:8px"></div></div>
   <div class="card" id="fcad"><h2>Cadastrar item</h2><p style="margin:0 0 8px;color:var(--mut)">Deixe o código vazio para o sistema dar o próximo número. Os técnicos também solicitam itens na tela do ciclo: eles aparecem aqui como <b>Pendente</b> para você revisar, ajustar e aprovar.</p>${formItem(adm)}</div>
   <div class="card"><h2>Cadastrar vários itens por planilha</h2><p class="mut" style="margin:0 0 8px">1) Baixe o modelo em Excel. 2) Preencha uma linha por item (a aba "Listas" do modelo mostra os setores e os ciclos da AUTO 4). 3) Envie o arquivo: o sistema mostra um resumo e só importa depois que você confirmar. Linha com o mesmo código de um item existente atualiza esse item.</p>
    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn sec" id="a_mod" type="button">Baixar modelo</button><input type="file" id="a_arq" accept=".xlsx,.xls,.csv" style="max-width:340px"></div><div id="a_imp" style="margin-top:8px;white-space:pre-line"></div></div>`;
   bindTabs();$('fs').value=FS;$('fb').value=FB;tabela();
+  $('fm').value=MOSTRA;$('fm').onchange=()=>{MOSTRA=$('fm').value;tabela()};
   $('fs').onchange=()=>{FS=$('fs').value;tabela()};$('fb').oninput=()=>{FB=$('fb').value;tabela()};
   $('addi').onclick=addCat;$('a_mod').onclick=baixaModelo;$('a_arq').onchange=lePlanilha;
   $('nde').oninput=$('nate').oninput=()=>{if(($('nde').value.trim()||$('nate').value.trim())&&!/NUM|AMBOS/.test($('iref').value))$('iref').value=$('iref').value==='TAM'?'AMBOS':'NUM'};
@@ -461,9 +462,13 @@ async function renderCad(){
     if(b.dataset.ac==='del')return apagaItens([c]);
     if(b.dataset.ac==='ok')decidir(c,'APROVADO');else if(b.dataset.ac==='no')decidir(c,'RECUSADO');else editar(c)};
 }
+const dtCad=c=>Math.max(tm(c.decididoEm),tm(c.solicitadoEm),tm(c.criadoEm));
 function tabela(){
   const q=FB.trim().toLowerCase(),adm=ME.perfil!=='OPERADOR';
-  const l=CADS.filter(c=>(FS==='TODOS'||stOf(c)===FS)&&(!q||[c.codigo,c.item,c.setor].some(v=>String(v||'').toLowerCase().includes(q))));
+  let l=CADS.filter(c=>(FS==='TODOS'||stOf(c)===FS)&&(!q||[c.codigo,c.item,c.setor].some(v=>String(v||'').toLowerCase().includes(q))));
+  // Sem busca e sem filtro de status: mostra só os 5 últimos cadastrados (a escolha "Todos" mostra tudo)
+  const totF=l.length,cortou=MOSTRA==='ULT'&&!q&&FS==='TODOS'&&totF>5;
+  if(cortou)l=l.slice().sort((x,y)=>dtCad(y)-dtCad(x)).slice(0,5);
   LVIS=l.map(c=>c.codigo);
   $('tcad').innerHTML=l.length?'<tr><th><input type="checkbox" id="a_sall" title="Selecionar todos da lista" aria-label="Selecionar todos da lista" style="width:auto;min-height:0;margin:0"></th><th>Código</th><th>Item</th><th>Setor</th><th>Biológico</th><th>Lúmen</th><th>Valor</th><th>Ciclos AUTO 4</th><th>Status</th>'+(adm?'<th></th>':'')+'</tr>'+l.map(c=>{
     const st=stOf(c),sd=STATUS[st];
@@ -472,7 +477,7 @@ function tabela(){
     if(st==='RECUSADO'&&c.motivoRecusa)o+='<br>Motivo: '+esc(c.motivoRecusa);
     const bt=adm?(st==='PENDENTE'?`<button class="btn mini" data-ac="ok" data-c="${esc(c.codigo)}">Aprovar</button><button class="btn mini sec" data-ac="no" data-c="${esc(c.codigo)}">Recusar</button><button class="btn mini sec" data-ac="ed" data-c="${esc(c.codigo)}">Revisar</button>`:`<button class="btn mini sec" data-ac="ed" data-c="${esc(c.codigo)}">Editar</button>`):'';
     return `<tr><td><input type="checkbox" class="a_sel" data-c="${esc(c.codigo)}" aria-label="Selecionar ${esc(c.item)}" ${SEL.has(c.codigo)?'checked':''} style="width:auto;min-height:0;margin:0"></td><td>${esc(c.codigo)}</td><td>${esc(c.item)}${infoCad(c)?'<span class="sub">'+esc(infoCad(c))+'</span>':''}</td><td>${esc(c.setor)}</td><td>${c.bio?'Sim':'Não'}</td><td>${c.lumen?'Sim':'Não'}</td><td>${c.valor!=null?'R$ '+Number(c.valor).toFixed(2).replace('.',','):'—'}</td><td>${(c.ciclos||[]).map(k=>CURTO[k]||k).join(', ')||'—'}</td><td><span class="st ${sd[0]}">${sd[1]}</span>${o?`<span class="sub">${o}</span>`:''}</td>${adm?`<td>${bt}<button class="btn mini sec" data-ac="del" data-c="${esc(c.codigo)}" style="color:var(--er);border-color:var(--er)">Apagar</button></td>`:''}</tr>`}).join(''):'<tr><td>Nenhum item encontrado.</td></tr>';
-;barraSel()}
+;{const mi=$('mais');if(mi)mi.innerHTML=cortou?`<span class="mut">Mostrando os 5 últimos cadastrados de ${totF} itens. Para ver todos, escolha <b>Mostrar: Todos</b> ou busque pelo nome.</span> <button class="btn mini sec" type="button" id="vtodos">Ver todos</button>`:'';if($('vtodos'))$('vtodos').onclick=()=>{MOSTRA='TODOS';$('fm').value='TODOS';tabela()}};barraSel()}
 function editar(cod){
   const c=CADS.find(y=>y.codigo===cod);if(!c)return;
   $('ic').value=c.codigo;$('in').value=c.item||'';
@@ -862,7 +867,7 @@ async function publicaAlerta(){
 }
 setInterval(async()=>{if(ME&&!VIEW){try{await loadEst();painel();contaAb()}catch(e){}}},60000);
 
-let EMPRESAS=[],LASTOPME=null,CAT=[],EST={},A=AUTOS[0],itens=[],SETORES=[],CATP=[],PAR={},PAB=0,BKPFALTA='',ULT='',VIEW='',IND={per:'MES',de:'',ate:'',auto:'TODAS',rows:[],R:null,ini:0,fim:0},CADS=[],FS='TODOS',FB='';
+let EMPRESAS=[],LASTOPME=null,CAT=[],EST={},A=AUTOS[0],itens=[],SETORES=[],CATP=[],PAR={},PAB=0,BKPFALTA='',ULT='',VIEW='',IND={per:'MES',de:'',ate:'',auto:'TODAS',rows:[],R:null,ini:0,fim:0},CADS=[],FS='TODOS',MOSTRA='ULT',FB='';
 
 // ===== Entrada do módulo (chamada pela base) =====
 export async function abrir(){

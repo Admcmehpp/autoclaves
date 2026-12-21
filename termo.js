@@ -413,14 +413,14 @@ async function renderCad(){
    <div class="g" style="margin-top:8px"><div><label for="t_iref">Ao lançar, o técnico informa</label><select id="t_iref">${Object.keys(IDENT).map(k=>`<option value="${k}">${IDENT[k]}</option>`).join('')}</select></div><div><label for="t_nde">Números das peças: de</label><input id="t_nde" inputmode="numeric" autocomplete="off" placeholder="ex.: 0"></div><div><label for="t_nate">até</label><input id="t_nate" inputmode="numeric" autocomplete="off" placeholder="ex.: 20"></div><div><label for="t_itam">Tamanhos que existem (opcional, separe com ;)</label><input id="t_itam" maxlength="200" autocomplete="off" placeholder="ex.: 3,0; 3,5; 4,0"></div></div>
    <div style="margin-top:8px"><label for="t_iobs">Observação (aparece para o técnico ao lançar o item)</label><input id="t_iobs" maxlength="200" autocomplete="off"></div>
    <button class="btn" id="t_addi" style="margin-top:8px">Cadastrar item</button> <button class="btn sec" id="t_limpa" type="button" style="margin-top:8px">Limpar formulário</button><div id="t_msg2" style="margin-top:8px"></div></div>
-  <div class="card"><h2>Cadastrar vários itens por planilha</h2><p class="mut" style="margin:0 0 8px">1) Baixe o modelo em Excel. 2) Preencha uma linha por item (a aba "Listas" do modelo mostra os programas e setores válidos). 3) Envie o arquivo: o sistema mostra um resumo e só importa depois que você confirmar. Linha com o mesmo código de um item existente atualiza esse item.</p>
-   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn sec" id="t_mod" type="button">Baixar modelo</button><input type="file" id="t_arq" accept=".xlsx,.xls,.csv" style="max-width:340px"></div><div id="t_imp" style="margin-top:8px;white-space:pre-line"></div></div>
+  <div class="card"><h2>Planilha: cadastrar vários itens ou exportar o cadastro</h2><p class="mut" style="margin:0 0 8px">1) Baixe o modelo em Excel. 2) Preencha uma linha por item (a aba "Listas" do modelo mostra os programas e setores válidos). 3) Envie o arquivo: o sistema mostra um resumo e só importa depois que você confirmar. Linha com o mesmo código de um item existente atualiza esse item.</p>
+   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn sec" id="t_exp" type="button">Exportar cadastro (Excel)</button><button class="btn sec" id="t_mod" type="button">Baixar modelo</button><input type="file" id="t_arq" accept=".xlsx,.xls,.csv" style="max-width:340px"></div><div id="t_imp" style="margin-top:8px;white-space:pre-line"></div></div>
   ${adm()?`<div class="card"><h2>Setores</h2><p class="mut" style="margin:0 0 8px">${SETPROPRIO?'Lista de setores da termodesinfectora.':'A termodesinfectora ainda não tem lista própria: abaixo aparecem os setores das autoclaves. Ao adicionar ou remover um setor aqui, a termo passa a ter a sua própria lista (a das autoclaves não muda).'}</p>
    <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="t_sn" placeholder="Ex.: Centro Cirúrgico" style="max-width:260px" maxlength="40"><button class="btn" id="t_adds" type="button">Adicionar setor</button></div><div id="t_slist" style="margin-top:8px"></div><div id="t_msg5"></div></div>`:''}`;
   bindTabs();$('t_fs').value=FS;$('t_fbu').value=FB;tabela();
   $('t_fm').value=MOSTRA;$('t_fm').onchange=()=>{MOSTRA=$('t_fm').value;tabela()};
   $('t_fs').onchange=()=>{FS=$('t_fs').value;tabela()};$('t_fbu').oninput=()=>{FB=$('t_fbu').value;tabela()};
-  $('t_addi').onclick=addCat;$('t_limpa').onclick=limpaForm;$('t_mod').onclick=baixaModelo;$('t_arq').onchange=lePlanilha;
+  $('t_addi').onclick=addCat;$('t_limpa').onclick=limpaForm;$('t_mod').onclick=baixaModelo;$('t_exp').onclick=exportaCad;$('t_arq').onchange=lePlanilha;
   $('t_nde').oninput=$('t_nate').oninput=()=>{if(($('t_nde').value.trim()||$('t_nate').value.trim())&&!/NUM|AMBOS/.test($('t_iref').value))$('t_iref').value=$('t_iref').value==='TAM'?'AMBOS':'NUM'};
   $('t_itam').oninput=()=>{if($('t_itam').value.trim()&&!/TAM|AMBOS/.test($('t_iref').value))$('t_iref').value=$('t_iref').value==='NUM'?'AMBOS':'TAM'};
   $('t_tcad').onchange=ev=>{const k=ev.target;if(k.id==='t_sall'){LVIS.forEach(c=>k.checked?SEL.add(c):SEL.delete(c));tabela();return}if(k.classList.contains('t_sel')){k.checked?SEL.add(k.dataset.c):SEL.delete(k.dataset.c);barraSel()}};
@@ -488,6 +488,21 @@ async function decidir(cod,st){
     aud(st==='APROVADO'?'APROVACAO_ITEM':'RECUSA_ITEM',cod+' · '+c.item+(mot?' | '+mot:''));
     await renderCad();$('t_msgc').textContent=st==='APROVADO'?'Solicitação aprovada.':'Solicitação recusada.';
   }catch(e){$('t_msgc').textContent='Erro: '+erro(e)}}
+// ---------- Exportar o cadastro de itens (Excel) — mesmo formato do modelo de importação + situação ----------
+const IDLBL={'':'Nada',NUM:'Nº',TAM:'Tamanho',AMBOS:'Nº e tamanho'};
+async function exportaCad(){
+  const x=$('t_imp');x.textContent='Gerando o arquivo…';
+  try{
+    const l=(await getDocs(collection(db,C.itens))).docs.map(d=>({codigo:d.id,...d.data()})).sort((a,b)=>String(a.item).localeCompare(String(b.item),'pt-BR'));
+    const rows=[[...COLS,'Situação','Solicitado por','Cadastrado/decidido por']];
+    l.forEach(c=>rows.push([c.codigo,c.item||'',setsOf(c).join('; '),(c.programas||[]).join('; '),c.obs||'',IDLBL[identOf(c)],temFaixa(c)?c.numDe+'-'+c.numAte:'',(c.tamanhos||[]).join('; '),(STATUS[stOf(c)]||[0,stOf(c)])[1],c.solicitadoPor||'',c.decididoPor||'']));
+    const X=await import(XLSXURL),wb=X.utils.book_new();
+    X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(rows),'Itens');
+    X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet([['Programas válidos'],...progsCad().map(p=>[p]),[],['Setores'],...SETORES.map(v=>[v])]),'Listas');
+    X.writeFile(wb,'Cadastro itens termodesinfectora '+new Date().toLocaleDateString('pt-BR').replace(/\//g,'-')+'.xlsx');
+    aud('EXPORTACAO_CADASTRO',l.length+' item(ns)');
+    x.textContent='Cadastro exportado: '+l.length+' item(ns). O arquivo pode ser enviado de volta pelo botão de importar (as colunas extras são ignoradas).';
+  }catch(e){x.textContent='Não consegui exportar: '+(e.message||e)}}
 // ---------- Cadastro de vários itens por planilha (Excel) ----------
 const COLS=['Código (opcional)','Descrição','Setores (separe com ;)','Programas (separe com ;)','Observação','Informar ao lançar (Nada / Nº / Tamanho / Nº e tamanho)','Números das peças (ex.: 0-20)','Tamanhos (separe com ;)'];
 let IMP=[];

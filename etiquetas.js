@@ -1,0 +1,542 @@
+// ===== Módulo Etiquetas: etiquetas do preparo (autoclaves) e da desinfecção / termodesinfecção =====
+// Grava só nas coleções etq_emitidas, etq_contador e etq_config.
+// Dos dados que já existem, este módulo só LÊ: catalogo e config/catver (itens das autoclaves),
+// estado (lote das autoclaves), termo_estado (lote da termodesinfectora), ciclos (conferência) e colaboradores (nome).
+// Economia do plano gratuito: 2 gravações por emissão (contador + registro); catálogo e ajustes ficam guardados
+// no aparelho; o histórico é lido só por dia; o QR Code leva os dados dentro (a consulta não lê a nuvem).
+// Sem internet ou com a cota do dia esgotada, a etiqueta sai do mesmo jeito e o registro sobe depois.
+import {doc,getDoc,getDocs,setDoc,updateDoc,collection,runTransaction,serverTimestamp,query,where} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import {$,ME,civil,dataHora,db,esc,norm,now,root} from './core.js';
+
+// ---------- Ajustes fixos (altere aqui, no código) ----------
+const C={emit:'etq_emitidas',cont:'etq_contador',cfg:'etq_config'};
+const AUTOS=[{id:'AUTO_1',nome:'AUTO 1',met:'Vapor'},{id:'AUTO_2',nome:'AUTO 2',met:'Vapor'},{id:'AUTO_3',nome:'AUTO 3',met:'Vapor'},{id:'AUTO_4',nome:'AUTO 4',met:'Peróxido de hidrogênio'}];
+const TERMOS=[{id:'TERMO_01',nome:'Termo 01'},{id:'TERMO_02',nome:'Termo 02'},{id:'MANUAL',nome:'Limpeza manual'}];
+const TAMS=['100 × 60','100 × 50','100 × 40','80 × 50','70 × 30','60 × 40','50 × 30','50 × 25','40 × 25','33 × 22'];
+const LIMITE_GRAV=20000; // gravações por dia no plano gratuito (Spark)
+// Valores iniciais: são exemplos. O enfermeiro ajusta em "Ajustes" conforme o protocolo da instituição.
+const DEF={
+  head:'CME · MATERIAL ESTERILIZADO',qr:true,autoImp:true,useVal:false,url:'',
+  emb:[{nome:'Papel grau cirúrgico',dias:30},{nome:'SMS / TNT',dias:30},{nome:'Tecido de algodão',dias:7},{nome:'Contêiner rígido',dias:30}],
+  cme:{lw:100,lh:60,mgX:3,mgY:1,offX:0,offY:0},
+  des:{lw:'',lh:'',mgX:'',mgY:'',offX:'',offY:'',cols:1,gapX:0,pw:'',fill:true,
+    mets:['Química — ácido peracético','Química — hipoclorito de sódio','Química — álcool 70%'],dias:7},
+  ter:{mets:['Termodesinfectora — ciclo instrumental','Termodesinfectora — ciclo assistência ventilatória','Termodesinfectora — ciclo utensílios'],dias:30}
+};
+const LIBS={qr:'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js',bar:'https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js'};
+
+// ---------- Estado da tela ----------
+let VIEW='EMITIR',CFG=clone(DEF),PREF={},CAT=[],CATP=[],EST={},TEST=null,SEL=null,ULT=null,DULT=null,HIST=[],HDIA='',CIC={},TIMER=0;
+const NOMES={};
+
+function clone(o){return JSON.parse(JSON.stringify(o))}
+const n2=()=>!!ME&&ME.perfil!=='OPERADOR';
+const pad=n=>String(n).padStart(2,'0');
+const num=v=>{const x=parseFloat(String(v??'').replace(',','.'));return isNaN(x)?NaN:x};
+const fD=ms=>ms?new Date(ms).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'}):'';
+const fDT=ms=>ms?dataHora(ms):'';
+const dk=ms=>{const t=new Date(civil(ms)*864e5),Y=t.getUTCFullYear(),M=pad(t.getUTCMonth()+1),D=pad(t.getUTCDate());return{dia:`${Y}-${M}-${D}`,k:`${String(Y).slice(2)}${M}${D}`}};
+const localInput=ms=>{const d=new Date(ms);return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`};
+const isoDate=ms=>{const d=new Date(ms);return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`};
+const diasAte=ms=>civil(ms)-civil(now());
+const situacao=r=>{if(r.status==='CANCELADA')return['Cancelada','re'];if(!r.val)return['Registrada','ok'];const n=diasAte(r.val);return n<0?['Vencida','re']:n<=3?[n===0?'Vence hoje':'Vence em '+n+' d','pe']:['Válida','ok']};
+const say=(t,c='e')=>{const x=$('msg');if(x){x.className=c;x.textContent=t}};
+const lines=t=>String(t||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+
+// ---------- Estilo próprio do módulo ----------
+function css(){
+  if($('etqCss'))return;const s=document.createElement('style');s.id='etqCss';
+  s.textContent=`.etq-grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:14px;align-items:start}
+.etq-grid>.etq-side{position:sticky;top:8px}@media(max-width:820px){.etq-grid{grid-template-columns:1fr}.etq-grid>.etq-side{position:static}}
+.etq-prev{background:repeating-linear-gradient(45deg,var(--in) 0 8px,var(--bg) 8px 16px);border:1px dashed var(--bd);border-radius:10px;padding:14px;margin-top:8px}
+.etq-prev svg{display:block;width:100%;height:auto;background:#fff;border-radius:4px;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+.etq-sel{margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--okb);border-left:5px solid var(--ok);font-weight:600}
+.etq-sel small{display:block;font-weight:500;color:var(--mut)}
+.etq-row{display:flex;gap:6px;align-items:stretch}.etq-row input{flex:1;min-width:0}.etq-row .btn{padding:8px 14px;font-size:15px}
+.etq-big{font-size:20px!important;font-weight:800!important;text-align:center}
+.etq-ok{margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--okb);color:var(--ok);font-weight:700}
+.etq-wr{margin:0 0 12px;padding:10px 12px;border-radius:10px;background:var(--wrb);color:var(--wr);font-weight:600;border-left:5px solid #e0a000}
+.etq-note{font-size:13px;color:var(--mut);margin:6px 0 0}
+.etq-ta{width:100%;font:inherit;padding:8px;border:1.5px solid var(--bd);border-radius:10px;background:var(--in);color:var(--tx);min-height:96px}
+.etq-chk{display:flex;gap:10px;align-items:center;margin:8px 0;font-weight:600}.etq-chk input{width:20px;height:20px;min-height:0}
+.etq-uso td,.etq-uso th{font-size:14px}
+.etq-cod{font-family:Consolas,'Courier New',monospace;white-space:nowrap;font-size:13px}`;
+  document.head.appendChild(s)}
+
+// ---------- Bibliotecas de QR Code e código de barras ----------
+let LIBP=null;
+function libs(){
+  if(LIBP)return LIBP;
+  const one=u=>new Promise((ok,er)=>{const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=()=>er(new Error('Não foi possível carregar '+u));document.head.appendChild(s)});
+  LIBP=Promise.all([window.qrcode?1:one(LIBS.qr),window.JsBarcode?1:one(LIBS.bar)]).catch(e=>{LIBP=null;throw e});
+  return LIBP}
+
+// ---------- Ajustes (1 leitura ao abrir; cópia no aparelho) ----------
+const KCFG='etqCfg';
+function mescla(base,x){const o=clone(base);if(!x||typeof x!=='object')return o;
+  for(const k of Object.keys(x)){if(x[k]&&typeof x[k]==='object'&&!Array.isArray(x[k])&&o[k]&&typeof o[k]==='object'&&!Array.isArray(o[k]))o[k]={...o[k],...x[k]};else o[k]=x[k]}return o}
+async function carregaCfg(){
+  let loc=null;try{loc=JSON.parse(localStorage.getItem(KCFG)||'null')}catch(e){}
+  if(loc){CFG=mescla(DEF,loc.cfg);PREF=loc.pref||{}}
+  try{
+    const [g,m]=await Promise.all([getDoc(doc(db,C.cfg,'geral')),getDoc(doc(db,C.cfg,'materiais'))]);
+    CFG=mescla(DEF,g.exists()?g.data():null);PREF=m.exists()?(m.data()||{}):{};
+    try{localStorage.setItem(KCFG,JSON.stringify({cfg:CFG,pref:PREF}))}catch(e){}
+  }catch(e){}
+}
+function guardaLocal(){try{localStorage.setItem(KCFG,JSON.stringify({cfg:CFG,pref:PREF}))}catch(e){}}
+
+// ---------- Catálogo de itens (o mesmo das autoclaves, com a mesma cópia no aparelho) ----------
+const KC='cmeCat',semTs=x=>Object.fromEntries(Object.entries(x).filter(([k,v])=>!(v&&typeof v.toMillis==='function')));
+async function sincCat(force){
+  let ver=0,loc=null;
+  try{ver=(await getDoc(doc(db,'config','catver'))).data().v||0}catch(e){}
+  try{loc=JSON.parse(localStorage.getItem(KC)||'null')}catch(e){}
+  if(!force&&loc&&loc.v===ver&&Date.now()-loc.t<12*36e5&&Array.isArray(loc.cat)){CAT=loc.cat;CATP=loc.catp||[];return}
+  const c=await getDocs(collection(db,'catalogo')),tds=c.docs.map(d=>({codigo:d.id,...d.data()}));
+  CAT=tds.filter(x=>x.ativo!==false);CATP=tds.filter(x=>x.status==='PENDENTE');
+  try{localStorage.setItem(KC,JSON.stringify({v:ver,t:Date.now(),cat:CAT.map(semTs),catp:CATP.map(semTs)}))}catch(e){}}
+function achaItem(v){
+  v=String(v||'').trim();if(!v)return[];
+  const pool=[...CAT,...CATP.filter(p=>!CAT.some(c=>c.codigo===p.codigo))],n=norm(v),cand=[v],z=v.replace(/^0+(?=\d)/,'');if(z!==v)cand.push(z);
+  const mt=v.match(/(?:cod(?:igo)?|id|item)\s*[=:]\s*([\w-]+)/i);if(mt)cand.push(mt[1]);
+  if(/[\/=?&#|;]/.test(v)){const u=v.split(/[\/=?&#|;:\s]+/).filter(Boolean).pop();if(u&&u!==v)cand.push(u)}
+  for(const k of cand){const c=pool.find(x=>String(x.codigo)===k);if(c)return[c]}
+  const ex=pool.filter(x=>norm(x.item)===n);if(ex.length)return ex;
+  if(n.length>=3)return pool.filter(x=>norm(x.item).includes(n)).slice(0,8);
+  return[]}
+
+// ---------- Lotes ----------
+async function loadEst(){await Promise.all(AUTOS.map(async a=>{try{const s=await getDoc(doc(db,'estado',a.id));EST[a.id]=s.exists()?s.data():{}}catch(e){EST[a.id]=EST[a.id]||{}}}))}
+async function loadTermo(){TEST={};await Promise.all(TERMOS.map(async m=>{try{const s=await getDoc(doc(db,'termo_estado',m.id));TEST[m.id]=s.exists()?s.data():{}}catch(e){TEST[m.id]={}}}))}
+// O lote da etiqueta é o PRÓXIMO ciclo da autoclave (a etiqueta sai antes do ciclo).
+// Fica guardado no aparelho para as várias caixas da mesma carga; se o ciclo já foi salvo, avança sozinho.
+const KL='etqLote';
+const lotesLoc=()=>{try{return JSON.parse(localStorage.getItem(KL)||'{}')}catch(e){return{}}};
+function loteSug(a){const prox=(+(EST[a]||{}).lote||0)+1,l=lotesLoc()[a];return l&&+l>=prox?+l:prox}
+function guardaLote(a,v){const l=lotesLoc();l[a]=+v;try{localStorage.setItem(KL,JSON.stringify(l))}catch(e){}}
+let AUTO=(()=>{try{return localStorage.getItem('etqAuto')||AUTOS[0].id}catch(e){return AUTOS[0].id}})();
+
+// ---------- Nomes ----------
+async function nomeDe(m){m=String(m||'').trim();if(!m)return'';if(ME&&m===ME.mat)return ME.nome;if(NOMES[m]!==undefined)return NOMES[m];
+  try{const s=await getDoc(doc(db,'colaboradores',m));NOMES[m]=s.exists()&&s.data().ativo!==false?(s.data().nome||''):''}catch(e){NOMES[m]=''}return NOMES[m]}
+
+// ---------- Tamanho da etiqueta ----------
+function tam(k){
+  const c=CFG.cme,d=CFG.des,u=(v,b)=>{const x=num(v);return isNaN(x)?b:x};
+  const W=u(c.lw,100),H=u(c.lh,60),base={W,H,mgX:u(c.mgX,3),mgY:u(c.mgY,1),offX:u(c.offX,0),offY:u(c.offY,0),cols:1,gapX:0,pw:0,fill:false};
+  if(k!=='des')return base;
+  const dW=u(d.lw,NaN),dH=u(d.lh,NaN),own=!isNaN(dW)&&!isNaN(dH);
+  return{W:own?dW:W,H:own?dH:H,mgX:u(d.mgX,base.mgX),mgY:u(d.mgY,base.mgY),offX:u(d.offX,base.offX),offY:u(d.offY,base.offY),
+    cols:Math.max(1,Math.min(3,Math.round(u(d.cols,1)))),gapX:u(d.gapX,0),pw:u(d.pw,0),fill:d.fill!==false}}
+
+// ---------- Desenho da etiqueta (SVG em milímetros: nítido na impressora térmica) ----------
+const SANS='Arial,Helvetica,sans-serif',MONO='Consolas,"Courier New",monospace';
+const f2=x=>(+x).toFixed(2);
+function T(x,y,t,fs,wt,maxW,anchor,fam){t=String(t??'');fam=fam||SANS;
+  const est=t.length*fs*(fam===MONO?0.6:0.54)*(wt>=700?1.06:1),fit=maxW&&est>maxW?` textLength="${f2(maxW)}" lengthAdjust="spacingAndGlyphs"`:'';
+  return `<text x="${f2(x)}" y="${f2(y)}" font-size="${f2(fs)}" font-weight="${wt||400}" font-family='${fam}' text-anchor="${anchor||'start'}"${fit}>${esc(t)}</text>`}
+function quebra(t,fs,maxW,max){const w=String(t||'').split(/\s+/).filter(Boolean),out=[];let l='';const cw=fs*0.57;
+  for(const p of w){const tt=l?l+' '+p:p;if(tt.length*cw<=maxW||!l)l=tt;else{out.push(l);l=p}}if(l)out.push(l);
+  if(out.length>max){const r=out.slice(0,max);r[max-1]=out.slice(max-1).join(' ');return r}return out}
+const b64=s=>btoa(unescape(encodeURIComponent(s))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const base=()=>(CFG.url||'').trim()||(location.origin+location.pathname);
+function qrTexto(r){const d={c:r.code,i:r.item,o:r.cod,s:r.setor||'',a:r.auto,l:r.lote,m:r.met,e:r.est,v:r.val||0,b:r.emb,p:r.pecas||0,r:r.resp};
+  return base()+'?cod='+encodeURIComponent(r.cod||'')+'#e='+b64(JSON.stringify(d))}
+function qrSvg(text,x,y,size){
+  if(!window.qrcode)return `<rect x="${f2(x)}" y="${f2(y)}" width="${f2(size)}" height="${f2(size)}" fill="none" stroke="#000" stroke-width=".3"/>`;
+  const q=window.qrcode(0,'L');q.addData(text,'Byte');q.make();const n=q.getModuleCount(),c=size/n;let p='';
+  for(let r=0;r<n;r++){let s=-1;for(let k=0;k<=n;k++){const dk=k<n&&q.isDark(r,k);if(dk&&s<0)s=k;if(!dk&&s>=0){p+=`M${f2(x+s*c)} ${f2(y+r*c)}h${f2((k-s)*c)}v${f2(c)}h${f2(-(k-s)*c)}z`;s=-1}}}
+  return `<path d="${p}" fill="#000" shape-rendering="crispEdges"/>`}
+function barSvg(v,x,y,w,h){
+  if(!window.JsBarcode||!v)return '';const el=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  try{window.JsBarcode(el,String(v),{format:'CODE128',displayValue:false,margin:0,height:60,width:2,background:'#ffffff'})}catch(e){return ''}
+  const bw=parseFloat(el.getAttribute('width'))||200,bh=parseFloat(el.getAttribute('height'))||60;
+  return `<svg x="${f2(x)}" y="${f2(y)}" width="${f2(w)}" height="${f2(h)}" viewBox="0 0 ${bw} ${bh}" preserveAspectRatio="none" shape-rendering="crispEdges">${el.innerHTML}</svg>`}
+function moldura(inner,sz,prev){
+  return `<svg xmlns="http://www.w3.org/2000/svg" ${prev?'width="100%"':`width="${sz.W}mm" height="${sz.H}mm"`} viewBox="0 0 ${sz.W} ${sz.H}"><rect width="${sz.W}" height="${sz.H}" fill="#fff"/><g transform="translate(${f2(sz.offX)} ${f2(sz.offY)})" fill="#000">${inner}</g></svg>`}
+// Linhas "rótulo: valor" que se ajustam ao espaço que sobrar
+function linhas(rows,x,y,w,yMax,s,mx){
+  let o='';if(!rows.length)return o;const rh=Math.min((mx||4.7)*s,(yMax-y)/rows.length),fv=rh*0.74,fl=rh*0.56,lw=Math.min(w*0.34,19*s);
+  rows.forEach((r,i)=>{const yy=y+rh*(i+0.82),big=r[2];o+=T(x,yy,r[0],fl,400,lw-1);o+=T(x+lw,yy,r[1],big?fv*1.12:fv,big?800:700,w-lw)});return o}
+function lblCME(r,sz){
+  const x0=sz.mgX,y0=sz.mgY,w=sz.W-2*sz.mgX,h=sz.H-2*sz.mgY,s=Math.min(w/94,h/58);let o='';
+  const hy=y0+3.9*s;o+=T(x0,hy,CFG.head,3.3*s,700,w*0.6);o+=T(x0+w,hy,r.code||'PRÉVIA',3.3*s,700,w*0.38,'end',MONO);
+  o+=`<rect x="${f2(x0)}" y="${f2(hy+1.1*s)}" width="${f2(w)}" height="${f2(.5*s)}"/>`;
+  const top=hy+2.4*s,qs=CFG.qr?Math.min(h*0.5,w*0.3):0,tw=w-(qs?qs+2*s:0);
+  if(qs){o+=qrSvg(qrTexto(r),x0+w-qs,top,qs);o+=T(x0+w-qs/2,top+qs+2.6*s,'Consulta',2.2*s,400,qs,'middle')}
+  const nfs=4.9*s,nl=quebra(r.item||'— escolha o material —',nfs,tw,2);let y=top+nfs*0.95;
+  nl.forEach((l,i)=>{o+=T(x0,y+i*nfs*1.08,l,nfs,800,tw)});y+=(nl.length-1)*nfs*1.08+1.4*s;
+  const bh=6.4*s,by=y0+h-bh-2.7*s;
+  const rows=[['Esterilização',fDT(r.est)]];
+  if(CFG.useVal&&r.val)rows.push(['Validade',fD(r.val),1]);
+  rows.push(['Autoclave',(r.auto||'—')+' · Lote '+(r.lote||'—'),1],['Método',r.met||'—'],['Embalagem',(r.emb||'—')+(r.pecas?' · '+r.pecas+' pç':'')],['Responsável',r.resp||'—']);
+  o+=linhas(rows,x0,y,tw,by-1*s,s);
+  if(r.cod){o+=barSvg(r.cod,x0,by,Math.min(tw*0.62,48*s),bh);o+=T(x0,by+bh+2.4*s,'Item nº '+r.cod+(r.setor?' · '+r.setor:''),2.3*s,400,tw)}
+  return o}
+function lblDES(r,sz){
+  const x0=sz.mgX,y0=sz.mgY,w=sz.W-2*sz.mgX,h=sz.H-2*sz.mgY,s=Math.min(w/74,h/44),ter=r.tipo==='TER';let o='';
+  const hy=y0+3.9*s,pn=ter?'TERMODESINFECÇÃO':'DESINFECÇÃO';
+  o+=T(x0+w,hy,pn,3.3*s,800,w*0.62,'end');o+=T(x0,hy,(CFG.head.split('·')[0]||'CME').trim(),3.3*s,700,w*0.34);
+  o+=`<rect x="${f2(x0)}" y="${f2(hy+1.1*s)}" width="${f2(w)}" height="${f2(.5*s)}"/>`;
+  const top=hy+2.6*s,mfs=4.4*s,ml=quebra(r.met||'— método —',mfs,w,2);let y=top+mfs*0.95;
+  ml.forEach((l,i)=>{o+=T(x0,y+i*mfs*1.08,l,mfs,800,w)});y+=(ml.length-1)*mfs*1.08+1.4*s;
+  const cy=y0+h-1.4*s;
+  const rows=[[ter?'Termodesinf.':'Desinfecção',fDT(r.est)],['Validade',fD(r.val),1]];
+  if(ter)rows.push(['Lote',(r.auto?r.auto+' · ':'')+(r.lote||'—'),1]);
+  rows.push(['Responsável',r.resp||'—']);
+  o+=linhas(rows,x0,y,w,cy-3.4*s,s,6.2);
+  o+=T(x0+w,cy,r.code||'PRÉVIA',2.8*s,700,w*0.6,'end',MONO);
+  return o}
+function lblFixa(c,sz){
+  const x0=sz.mgX,y0=sz.mgY,w=sz.W-2*sz.mgX,h=sz.H-2*sz.mgY,s=Math.min(w/94,h/58);let o='';
+  const hy=y0+3.9*s;o+=T(x0,hy,'CME · ETIQUETA FIXA DO MATERIAL',3.1*s,700,w);
+  o+=`<rect x="${f2(x0)}" y="${f2(hy+1.1*s)}" width="${f2(w)}" height="${f2(.5*s)}"/>`;
+  const nfs=5.6*s,nl=quebra(c.item,nfs,w,2);let y=hy+2.6*s+nfs*0.95;
+  nl.forEach((l,i)=>{o+=T(x0,y+i*nfs*1.08,l,nfs,800,w)});y+=(nl.length-1)*nfs*1.08+4*s;
+  if(c.setor)o+=T(x0,y,'Setor: '+c.setor,3.2*s,600,w);
+  const bh=Math.min(15*s,h*0.3),by=y0+h-bh-4.4*s;o+=barSvg(c.codigo,x0,by,Math.min(w*0.8,70*s),bh);
+  o+=T(x0,by+bh+3.6*s,'Nº '+c.codigo,3.4*s,700,w,'start',MONO);return o}
+
+// ---------- Impressão (janela própria, no tamanho exato da etiqueta) ----------
+function imprime(svgs,sz){
+  if(!svgs.length)return;const cols=sz.cols||1,pw=sz.pw||(cols*sz.W+(cols-1)*(sz.gapX||0)),pg=[];
+  for(let i=0;i<svgs.length;i+=cols)pg.push(svgs.slice(i,i+cols));
+  const html=`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Etiquetas</title><style>@page{size:${pw}mm ${sz.H}mm;margin:0}html,body{margin:0;padding:0;background:#fff}
+.pg{position:relative;width:${pw}mm;height:${sz.H}mm;overflow:hidden;break-after:page;page-break-after:always}.pg:last-child{break-after:auto;page-break-after:auto}.pg svg{position:absolute;top:0}</style></head><body>${
+    pg.map(p=>`<div class="pg">${p.map((s,i)=>s.replace('<svg ',`<svg style="left:${f2(i*(sz.W+(sz.gapX||0)))}mm" `)).join('')}</div>`).join('')}</body></html>`;
+  const f=document.createElement('iframe');f.setAttribute('aria-hidden','true');f.style.cssText='position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0';
+  f.onload=()=>{setTimeout(()=>{try{f.contentWindow.focus();f.contentWindow.print()}catch(e){say('Não foi possível abrir a impressão: '+e.message)}setTimeout(()=>f.remove(),60000)},250)};
+  f.srcdoc=html;document.body.appendChild(f)}
+// Um registro de emissão vira uma etiqueta por código
+const porCodigo=r=>(r.codes||[r.id]).map(code=>({...r,code}));
+function svgsDe(r){
+  if(r.tipo==='CME'){const sz=tam('cme');return{sz,svgs:porCodigo(r).map(x=>moldura(lblCME(x,sz),sz))}}
+  const sz=tam('des'),svgs=porCodigo(r).map(x=>moldura(lblDES(x,sz),sz));
+  if(sz.cols>1&&sz.fill)while(svgs.length%sz.cols)svgs.push(svgs[svgs.length-1]);
+  return{sz,svgs}}
+async function imprimeReg(r){try{await libs()}catch(e){say(e.message);return}const{sz,svgs}=svgsDe(r);imprime(svgs,sz)}
+
+// ---------- Gravação: contador do dia + registro (2 gravações) ou fila no aparelho ----------
+const KF='etqFila';
+const fila=()=>{try{return JSON.parse(localStorage.getItem(KF)||'[]')}catch(e){return[]}};
+const guardaFila=l=>{try{localStorage.setItem(KF,JSON.stringify(l))}catch(e){}};
+function dev(){let d='';try{d=localStorage.getItem('etqDev')||''}catch(e){}
+  if(!d){const L='ABCDEFGHJKLMNPQRSTUVWXYZ';d=L[Math.floor(Math.random()*24)]+L[Math.floor(Math.random()*24)];try{localStorage.setItem('etqDev',d)}catch(e){}}return d}
+function seqLocal(k){let o={};try{o=JSON.parse(localStorage.getItem('etqSeqL')||'{}')}catch(e){}const n=(o[k]||0)+1;o={[k]:n};try{localStorage.setItem('etqSeqL',JSON.stringify(o))}catch(e){}return n}
+const comTempo=(p,ms)=>Promise.race([p,new Promise((_,er)=>setTimeout(()=>er(Object.assign(new Error('sem resposta da nuvem'),{code:'timeout'})),ms))]);
+async function grava(tipo,dados,n){
+  const t=now(),d=dk(t),rec={...dados,tipo,dia:d.dia,n,por:ME.mat,status:'OK',emMs:t};
+  if(navigator.onLine!==false){
+    try{
+      const codes=await comTempo(runTransaction(db,async tx=>{
+        const cr=doc(db,C.cont,tipo+'_'+d.k),cs=await tx.get(cr),x=cs.exists()?cs.data():{},ant=+x.n||0,codes=[];
+        for(let i=1;i<=n;i++)codes.push(tipo+'-'+d.k+'-'+String(ant+i).padStart(4,'0'));
+        tx.set(cr,{n:ant+n,em:(+x.em||0)+1,dia:d.dia,tipo,atualizadoEm:serverTimestamp()},{merge:true});
+        tx.set(doc(db,C.emit,codes[0]),{...rec,codes,criadoEm:serverTimestamp()});
+        return codes}),12000);
+      return{...rec,codes,id:codes[0]};
+    }catch(e){if(e.code==='permission-denied')throw e}
+  }
+  // Plano B: sem internet ou cota esgotada. A etiqueta sai com código do aparelho e o registro sobe depois.
+  const D=dev(),codes=[];for(let i=0;i<n;i++)codes.push(tipo+'-'+d.k+'-'+D+String(seqLocal(tipo+d.k+D)).padStart(3,'0'));
+  const r={...rec,codes,id:codes[0],offline:true};const l=fila();l.push(r);guardaFila(l);return r}
+let ENVIANDO=false;
+async function enviaFila(aviso){
+  const l=fila();if(!l.length||ENVIANDO)return 0;if(navigator.onLine===false)return 0;ENVIANDO=true;let ok=0;const resta=[];
+  for(const r of l){try{const{id,...x}=r;await comTempo(setDoc(doc(db,C.emit,id),{...x,offline:true,enviadoPor:ME.mat,criadoEm:serverTimestamp()}),10000);ok++}catch(e){resta.push(r)}}
+  guardaFila(resta);ENVIANDO=false;
+  if(aviso)say(ok?`${ok} registro(s) enviado(s) para a nuvem.`+(resta.length?` ${resta.length} continuam no aparelho.`:''):'Ainda sem conexão com a nuvem. Os registros continuam guardados neste aparelho.',ok?'o':'e');
+  const b=$('filaAv');if(b)b.outerHTML=avisoFila();
+  return ok}
+const avisoFila=()=>{const n=fila().length;return n?`<div class="etq-wr" id="filaAv">${n} emissão(ões) feita(s) sem conexão estão guardadas neste aparelho e ainda não subiram para a nuvem. <button class="btn sec mini" type="button" id="filaBtn">Enviar agora</button></div>`:'<div id="filaAv"></div>'};
+function ligaFila(){const b=$('filaBtn');if(b)b.onclick=async()=>{await enviaFila(true);ligaFila()}}
+
+// ---------- Tela ----------
+function tabs(){
+  const t=[['EMITIR','Preparo','Etiqueta da autoclave'],['DESINF','Desinfecção','Desinfecção e termodesinfecção'],['HIST','Histórico','Consultar e reimprimir']];
+  if(n2())t.push(['AJUSTES','Ajustes','Tamanho, validade e uso do plano']);
+  return `<div id="tabs">${t.map(([k,a,b])=>`<button type="button" data-v="${k}" class="${VIEW===k?'on':''}">${a}<small>${b}</small></button>`).join('')}</div>${avisoFila()}`}
+function render(){
+  root.innerHTML=tabs()+'<div id="etqBody"></div>';
+  document.querySelectorAll('#tabs button[data-v]').forEach(b=>b.onclick=()=>{VIEW=b.dataset.v;render()});
+  ligaFila();
+  ({EMITIR:vEmitir,DESINF:vDesinf,HIST:vHist,AJUSTES:vAjustes}[VIEW]||vEmitir)();
+}
+
+// ===== Preparo (autoclave) =====
+function formCME(){
+  const a=AUTOS.find(x=>x.id===$('e_auto').value)||AUTOS[0],est=$('e_dt').value?new Date($('e_dt').value).getTime():now();
+  const e=CFG.emb.find(x=>x.nome===$('e_emb').value),val=CFG.useVal&&e?est+(+e.dias||0)*864e5:null;
+  return{item:SEL?SEL.item:'',cod:SEL?String(SEL.codigo):'',setor:SEL?(SEL.setor||''):'',pecas:Math.max(0,Math.floor(+$('e_pec').value||0)),emb:$('e_emb').value,
+    autoId:a.id,auto:a.nome,met:a.met,lote:Math.max(0,Math.floor(+$('e_lote').value||0)),est,val,dias:e?+e.dias:0,resp:$('e_nome').dataset.nome||'',respMat:$('e_mat').value.trim()}}
+function vEmitir(){
+  const pool=[...CAT,...CATP];
+  $('etqBody').innerHTML=`<div class="etq-grid"><div>
+   <div class="card"><h2>1 · Material</h2>
+    <label for="e_scan">Bipe a etiqueta fixa da caixa, digite o nº do cadastro ou o nome e tecle Enter</label>
+    <input id="e_scan" autocomplete="off" list="e_cat" placeholder="Nº do cadastro, código de barras/QR ou nome">
+    <datalist id="e_cat">${pool.map(c=>`<option value="${esc(c.item)}">`).join('')}</datalist>
+    <div id="e_sug" style="margin-top:6px"></div><div id="e_sel"></div>
+    <div class="g" style="margin-top:4px">
+     <div><label for="e_pec">Peças</label><input id="e_pec" type="number" min="0" inputmode="numeric" placeholder="Opcional"></div>
+     <div><label for="e_emb">Embalagem</label><select id="e_emb">${CFG.emb.map(x=>`<option>${esc(x.nome)}</option>`).join('')}</select></div>
+     <div><label for="e_qtd">Etiquetas</label><input id="e_qtd" type="number" min="1" max="20" value="1" inputmode="numeric"></div>
+    </div><p class="etq-note">Caixa ou kit: normalmente 1 etiqueta. Avulso: até 20 de uma vez, cada uma com código próprio.</p></div>
+   <div class="card"><h2>2 · Esterilização</h2><div class="g">
+     <div><label for="e_auto">Autoclave</label><select id="e_auto">${AUTOS.map(a=>`<option value="${a.id}" ${a.id===AUTO?'selected':''}>${a.nome} · ${a.met}</option>`).join('')}</select></div>
+     <div><label for="e_lote">Lote da carga</label><div class="etq-row"><button class="btn sec" type="button" id="e_lm" aria-label="Lote anterior">−</button><input id="e_lote" class="etq-big" inputmode="numeric"><button class="btn sec" type="button" id="e_lp" aria-label="Próximo lote">+1</button></div></div>
+     <div><label for="e_dt">Data e hora</label><input id="e_dt" type="datetime-local"></div>
+     <div><label for="e_mat">Matrícula de quem preparou</label><input id="e_mat" inputmode="numeric" autocomplete="off" value="${esc(ME.mat)}"><div id="e_nome" class="etq-note" data-nome="${esc(ME.nome)}">${esc(ME.nome)}</div></div>
+    </div><p class="etq-note" id="e_lnote"></p><div id="e_val" class="etq-note" style="font-weight:700"></div></div>
+  </div><div class="etq-side">
+   <div class="card"><h2>3 · Prévia da etiqueta</h2><div class="etq-prev" id="e_prev"></div><p class="etq-note" id="e_sz"></p></div>
+   <div class="acao" style="position:static;border:0;background:none;padding:0"><div id="msg"></div><button class="btn" type="button" id="e_emit" style="width:100%">Emitir e imprimir</button></div>
+   <div id="e_ult"></div>
+   <div class="card" id="e_fixa" style="display:none"><h2>Etiqueta fixa do material</h2><p class="etq-note" style="margin-top:0">Cole na caixa ou no kit. Na próxima vez, é só bipar. Não grava nada na nuvem.</p><button class="btn sec" type="button" id="e_fixaBtn" style="margin-top:8px">Imprimir etiqueta fixa</button></div>
+  </div></div>`;
+  $('e_dt').value=localInput(now());setLote();
+  const sc=$('e_scan');
+  sc.addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();escolhe(sc.value)}});
+  sc.addEventListener('change',()=>{const r=achaItem(sc.value);if(r.length===1&&norm(r[0].item)===norm(sc.value))escolhe(sc.value)});
+  $('e_auto').onchange=()=>{AUTO=$('e_auto').value;try{localStorage.setItem('etqAuto',AUTO)}catch(e){}setLote();prev()};
+  $('e_lp').onclick=()=>{$('e_lote').value=(+$('e_lote').value||0)+1;guardaLote(AUTO,$('e_lote').value);notaLote();prev()};
+  $('e_lm').onclick=()=>{const v=Math.max(1,(+$('e_lote').value||1)-1);$('e_lote').value=v;guardaLote(AUTO,v);notaLote();prev()};
+  $('e_lote').oninput=()=>{guardaLote(AUTO,$('e_lote').value);notaLote();prev()};
+  ['e_pec','e_emb','e_qtd','e_dt'].forEach(i=>$(i).addEventListener('input',prev));
+  $('e_mat').addEventListener('change',async()=>{const m=$('e_mat').value.trim(),n=await nomeDe(m),x=$('e_nome');x.dataset.nome=n;x.textContent=n||'Matrícula não cadastrada';x.style.color=n?'':'var(--er)';prev()});
+  $('e_mat').addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();$('e_mat').dispatchEvent(new Event('change'));sc.focus()}});
+  $('e_emit').onclick=emiteCME;
+  $('e_fixaBtn').onclick=async()=>{if(!SEL)return;try{await libs()}catch(e){return say(e.message)}const sz=tam('cme');imprime([moldura(lblFixa(SEL,sz),sz)],sz)};
+  mostraSel();mostraUlt();prev();libs().then(prev).catch(e=>say('Sem QR Code e código de barras: '+e.message+'. Confira a internet.'));
+  sc.focus()}
+function setLote(){$('e_lote').value=loteSug(AUTO);notaLote()}
+function notaLote(){const p=(+(EST[AUTO]||{}).lote||0)+1,v=+$('e_lote').value||0,a=(AUTOS.find(x=>x.id===AUTO)||{}).nome;
+  $('e_lnote').innerHTML=v===p?`Próximo ciclo da ${esc(a)} no sistema: <b>lote ${p}</b>. Use o mesmo lote para todas as caixas desta carga; o +1 avança para a próxima carga.`:
+   v>p?`<span style="color:var(--wr)">Lote ${v} está à frente do próximo ciclo da ${esc(a)} (${p}). Confira se é a carga certa.</span>`:
+   `<span style="color:var(--er)">Atenção: o lote ${v} da ${esc(a)} já foi usado em um ciclo salvo. O próximo é o ${p}.</span>`;
+  const b=$('e_emit');if(b)b.textContent=`Emitir e imprimir · ${a} · lote ${v||'—'}`}
+function escolhe(v){
+  const r=achaItem(v),sg=$('e_sug');sg.innerHTML='';
+  if(r.length===1){SEL=r[0];$('e_scan').value='';const p=PREF[SEL.codigo]||{};$('e_pec').value=p.pecas||'';if(p.emb&&CFG.emb.some(x=>x.nome===p.emb))$('e_emb').value=p.emb;$('e_qtd').value=1;mostraSel();prev();$('e_emit').focus();return}
+  if(r.length>1){sg.innerHTML='<div class="etq-note" style="margin-bottom:4px">Vários itens encontrados. Toque no correto:</div>'+r.map(c=>`<button type="button" class="btn sec mini" data-cod="${esc(c.codigo)}">${esc(c.codigo)} · ${esc(c.item)}</button>`).join('');
+    sg.querySelectorAll('button[data-cod]').forEach(b=>b.onclick=()=>escolhe(b.dataset.cod));return}
+  say('Item não encontrado. Se ele ainda não existe, peça o cadastro no módulo Autoclaves (o número sai na hora) e volte aqui.')}
+function mostraSel(){const x=$('e_sel');if(!x)return;
+  x.innerHTML=SEL?`<div class="etq-sel">${esc(SEL.item)}<small>Nº ${esc(SEL.codigo)}${SEL.setor?' · '+esc(SEL.setor):''}${SEL.status==='PENDENTE'?' · aguardando aprovação do enfermeiro':''}${SEL.obs?' · Obs.: '+esc(SEL.obs):''}</small></div>`:'';
+  const f=$('e_fixa');if(f)f.style.display=SEL?'':'none'}
+function prev(){const p=$('e_prev');if(!p)return;const r=formCME(),sz=tam('cme');p.innerHTML=moldura(lblCME(r,sz),sz,true);
+  $('e_sz').textContent=`${String(sz.W).replace('.',',')} × ${String(sz.H).replace('.',',')} mm · preto e branco, para impressora térmica`;
+  $('e_val').textContent=CFG.useVal?(r.val?`Validade: ${fD(r.val)} (${r.dias} dias para ${r.emb.toLowerCase()})`:''):''}
+function mostraUlt(){const x=$('e_ult');if(!x)return;if(!ULT){x.innerHTML='';return}
+  const r=ULT;x.innerHTML=`<div class="etq-ok">✔ ${r.codes.length>1?r.codes.length+' etiquetas emitidas: '+esc(r.codes[0])+' a '+esc(r.codes[r.codes.length-1].slice(-4)):'Etiqueta '+esc(r.codes[0])+' emitida'}<br><span style="font-weight:500">${esc(r.item)} · ${esc(r.auto)} · lote ${esc(r.lote)}${r.offline?' · <b>guardada no aparelho (sobe depois)</b>':''}</span><div style="margin-top:6px"><button class="btn sec mini" type="button" id="e_reimp">Imprimir de novo</button></div></div>`;
+  $('e_reimp').onclick=()=>imprimeReg(ULT)}
+let EMITINDO=false;
+async function emiteCME(){
+  if(EMITINDO)return;const r=formCME(),n=Math.max(1,Math.min(20,Math.floor(+$('e_qtd').value||1)));
+  if(!SEL){say('Bipe ou escolha o material.');$('e_scan').focus();return}
+  if(!r.lote){say('Informe o lote da carga.');$('e_lote').focus();return}
+  if(!r.resp){say('Informe a matrícula de quem preparou.');$('e_mat').focus();return}
+  if(CFG.useVal&&!r.val){say('Escolha a embalagem para calcular a validade.');return}
+  const p=(+(EST[r.autoId]||{}).lote||0)+1;
+  if(r.lote<p&&!confirm(`O lote ${r.lote} da ${r.auto} já foi usado em um ciclo salvo. O próximo ciclo é o ${p}.\n\nEmitir mesmo assim com o lote ${r.lote}?`))return;
+  if(n>=6&&!confirm(`Emitir ${n} etiquetas de "${r.item}"?`))return;
+  EMITINDO=true;$('e_emit').disabled=true;say('Emitindo…','o');
+  try{
+    const{dias,...dados}=r;const reg=await grava('CME',dados,n);ULT=reg;guardaLote(r.autoId,r.lote);
+    // guarda embalagem e peças preferidas do item (1 gravação só quando muda)
+    const pf=PREF[r.cod]||{};if(r.cod&&(pf.emb!==r.emb||(+pf.pecas||0)!==r.pecas)){PREF[r.cod]={emb:r.emb,pecas:r.pecas};guardaLocal();setDoc(doc(db,C.cfg,'materiais'),{[r.cod]:{emb:r.emb,pecas:r.pecas}},{merge:true}).catch(()=>{})}
+    say(reg.offline?'Sem conexão com a nuvem: etiqueta emitida com código deste aparelho. O registro sobe sozinho quando a conexão voltar.':'Etiqueta emitida.',reg.offline?'e':'o');
+    SEL=null;mostraSel();mostraUlt();$('e_pec').value='';$('e_qtd').value=1;$('e_dt').value=localInput(now());prev();
+    const fa=$('filaAv');if(fa){fa.outerHTML=avisoFila();ligaFila()}
+    if(CFG.autoImp!==false)await imprimeReg(reg);
+  }catch(e){say('Não foi possível emitir: '+(e.code==='permission-denied'?'sem permissão. As regras do Firestore do módulo Etiquetas foram publicadas?':(e.code||e.message)))}
+  finally{EMITINDO=false;const b=$('e_emit');if(b)b.disabled=false;const s=$('e_scan');if(s)s.focus()}}
+
+// ===== Desinfecção e termodesinfecção =====
+const ehTer=m=>CFG.ter.mets.includes(m);
+function formDES(){
+  const met=$('d_met').value,ter=ehTer(met),est=$('d_dt').value?new Date($('d_dt').value).getTime():now(),v=$('d_val').value;
+  const mq=ter?(TERMOS.find(x=>x.id===$('d_maq').value)||TERMOS[0]):null;
+  return{tipo:ter?'TER':'DES',met,est,val:v?new Date(v+'T12:00').getTime():null,resp:$('d_nome').dataset.nome||'',respMat:$('d_mat').value.trim(),
+    autoId:mq?mq.id:'',auto:mq?mq.nome:'',lote:ter?Math.max(0,Math.floor(+$('d_lote').value||0)):0,item:'',cod:''}}
+async function vDesinf(){
+  const last=(()=>{try{return JSON.parse(localStorage.getItem('etqDesUlt')||'{}')}catch(e){return{}}})();
+  const sel=CFG.des.mets.concat(CFG.ter.mets).includes(last.met)?last.met:CFG.des.mets[0];
+  $('etqBody').innerHTML=`<div class="etq-grid"><div>
+   <div class="card"><h2>1 · Dados da etiqueta</h2><div class="g">
+     <div style="grid-column:1/-1"><label for="d_met">Método</label><select id="d_met"><optgroup label="Desinfecção">${CFG.des.mets.map(m=>`<option ${m===sel?'selected':''}>${esc(m)}</option>`).join('')}</optgroup><optgroup label="Termodesinfecção (pede o lote)">${CFG.ter.mets.map(m=>`<option ${m===sel?'selected':''}>${esc(m)}</option>`).join('')}</optgroup></select></div>
+     <div><label for="d_dt">Data</label><input id="d_dt" type="datetime-local"></div>
+     <div><label for="d_val">Validade</label><input id="d_val" type="date"></div>
+     <div><label for="d_qtd">Etiquetas</label><input id="d_qtd" type="number" min="1" max="200" value="1" inputmode="numeric"></div>
+     <div><label for="d_mat">Matrícula do responsável</label><input id="d_mat" inputmode="numeric" autocomplete="off" value="${esc(ME.mat)}"><div id="d_nome" class="etq-note" data-nome="${esc(ME.nome)}">${esc(ME.nome)}</div></div>
+    </div>
+    <div class="g" id="d_terBox" style="display:none">
+     <div><label for="d_maq">Termodesinfectora</label><select id="d_maq">${TERMOS.map(m=>`<option value="${m.id}" ${m.id===last.maq?'selected':''}>${m.nome}</option>`).join('')}</select></div>
+     <div><label for="d_lote">Lote do ciclo</label><input id="d_lote" class="etq-big" inputmode="numeric"></div>
+    </div><p class="etq-note" id="d_lnote"></p></div>
+  </div><div class="etq-side">
+   <div class="card"><h2>2 · Prévia</h2><div class="etq-prev" id="d_prev"></div><p class="etq-note" id="d_sz"></p></div>
+   <div><div id="msg"></div><button class="btn" type="button" id="d_emit" style="width:100%">Emitir e imprimir</button></div>
+   <div id="d_ult"></div>
+  </div></div>`;
+  $('d_dt').value=localInput(now());let toque=false;
+  const valPad=()=>{if(toque)return;const met=$('d_met').value,dias=ehTer(met)?+CFG.ter.dias:+CFG.des.dias,b=$('d_dt').value?new Date($('d_dt').value).getTime():now();$('d_val').value=isoDate(b+dias*864e5)};
+  const terUi=async()=>{const t=ehTer($('d_met').value);$('d_terBox').style.display=t?'':'none';
+    if(t){if(!TEST){$('d_lnote').textContent='Buscando o último lote da termodesinfectora…';await loadTermo()}
+      const e=TEST[$('d_maq').value]||{};$('d_lote').value=e.lote||'';$('d_lnote').textContent=e.lote?`Último ciclo salvo da ${(TERMOS.find(x=>x.id===$('d_maq').value)||{}).nome}: lote ${e.lote}. Confira se é o ciclo deste material.`:'Informe o lote do ciclo da termodesinfectora.'}else $('d_lnote').textContent='';prevD()};
+  $('d_met').onchange=()=>{toque=false;valPad();terUi()};$('d_maq').onchange=terUi;
+  $('d_dt').addEventListener('input',()=>{valPad();prevD()});$('d_val').addEventListener('input',()=>{toque=true;prevD()});
+  ['d_qtd','d_lote'].forEach(i=>$(i).addEventListener('input',prevD));
+  $('d_mat').addEventListener('change',async()=>{const m=$('d_mat').value.trim(),n=await nomeDe(m),x=$('d_nome');x.dataset.nome=n;x.textContent=n||'Matrícula não cadastrada';x.style.color=n?'':'var(--er)';prevD()});
+  $('d_mat').addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();$('d_mat').dispatchEvent(new Event('change'))}});
+  $('d_emit').onclick=emiteDES;
+  valPad();await terUi();mostraUltD();libs().then(prevD).catch(()=>{})}
+function prevD(){const p=$('d_prev');if(!p)return;const r=formDES(),sz=tam('des');p.innerHTML=moldura(lblDES(r,sz),sz,true);
+  const fm=x=>String(x).replace('.',',');$('d_sz').textContent=`${fm(sz.W)} × ${fm(sz.H)} mm`+(sz.cols>1?` · ${sz.cols} etiquetas lado a lado no rolo`+(sz.fill?' (completa a linha com cópias)':''):'')}
+function mostraUltD(){const x=$('d_ult');if(!x)return;if(!DULT){x.innerHTML='';return}const r=DULT;
+  x.innerHTML=`<div class="etq-ok">✔ ${r.codes.length>1?r.codes.length+' etiquetas: '+esc(r.codes[0])+' a '+esc(r.codes[r.codes.length-1].slice(-4)):'Etiqueta '+esc(r.codes[0])}${r.offline?' · <b>guardada no aparelho</b>':''}<div style="margin-top:6px"><button class="btn sec mini" type="button" id="d_reimp">Imprimir de novo</button></div></div>`;
+  $('d_reimp').onclick=()=>imprimeReg(DULT)}
+async function emiteDES(){
+  if(EMITINDO)return;const r=formDES(),n=Math.max(1,Math.min(200,Math.floor(+$('d_qtd').value||1)));
+  if(!r.met)return say('Escolha o método.');if(!r.val){say('Informe a validade.');return $('d_val').focus()}
+  if(!r.resp){say('Informe a matrícula do responsável.');return $('d_mat').focus()}
+  if(r.tipo==='TER'&&!r.lote){say('Termodesinfecção: informe o lote do ciclo.');return $('d_lote').focus()}
+  if(n>=30&&!confirm(`Emitir ${n} etiquetas de "${r.met}"?`))return;
+  EMITINDO=true;$('d_emit').disabled=true;say('Emitindo…','o');
+  try{const{tipo,...dados}=r;const reg=await grava(tipo,dados,n);DULT=reg;
+    try{localStorage.setItem('etqDesUlt',JSON.stringify({met:r.met,maq:r.autoId}))}catch(e){}
+    say(reg.offline?'Sem conexão com a nuvem: etiquetas emitidas com código deste aparelho. O registro sobe depois.':'Etiqueta(s) emitida(s).',reg.offline?'e':'o');
+    mostraUltD();$('d_qtd').value=1;const fa=$('filaAv');if(fa){fa.outerHTML=avisoFila();ligaFila()}
+    if(CFG.autoImp!==false)await imprimeReg(reg);
+  }catch(e){say('Não foi possível emitir: '+(e.code==='permission-denied'?'sem permissão. As regras do Firestore do módulo Etiquetas foram publicadas?':(e.code||e.message)))}
+  finally{EMITINDO=false;const b=$('d_emit');if(b)b.disabled=false}}
+
+// ===== Histórico (lê só o dia escolhido) =====
+const TIPON={CME:'Preparo',DES:'Desinfecção',TER:'Termodesinfecção'};
+function vHist(){
+  if(!HDIA)HDIA=dk(now()).dia;
+  $('etqBody').innerHTML=`<div class="card"><h2>Histórico e rastreabilidade</h2>
+   <div class="g"><div><label for="h_dia">Dia da emissão</label><input id="h_dia" type="date" value="${HDIA}"></div>
+    <div><label for="h_cod">Buscar código (bipe o QR ou digite)</label><input id="h_cod" autocomplete="off" placeholder="Ex.: CME-261221-0007"></div>
+    <div><label for="h_f">Filtrar na lista</label><input id="h_f" autocomplete="off" placeholder="Material, lote, responsável"></div></div>
+   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sec mini" type="button" id="h_ciclos">Conferir se os ciclos foram salvos</button><button class="btn sec mini" type="button" id="h_csv">Exportar o dia (CSV)</button></div>
+   <div id="msg" style="margin-top:8px"></div><div class="tw" id="h_tab"></div>
+   <p class="etq-note">A lista lê só o dia escolhido, para economizar o plano gratuito. Toque em "Imprimir" para reimprimir.</p></div>`;
+  $('h_dia').onchange=()=>{HDIA=$('h_dia').value;CIC={};carregaHist()};
+  $('h_f').oninput=desenhaHist;
+  $('h_cod').addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();buscaCod($('h_cod').value)}});
+  $('h_ciclos').onclick=confereCiclos;$('h_csv').onclick=csv;
+  carregaHist()}
+async function carregaHist(){
+  const t=$('h_tab');if(!t)return;t.textContent='Carregando…';
+  try{const q=await getDocs(query(collection(db,C.emit),where('dia','==',HDIA)));HIST=q.docs.map(d=>({id:d.id,...d.data()}))}
+  catch(e){HIST=[];say('Não foi possível ler o histórico: '+(e.code||e.message))}
+  fila().filter(r=>r.dia===HDIA).forEach(r=>{if(!HIST.some(h=>h.id===r.id))HIST.push({...r,_local:true})});
+  HIST.sort((a,b)=>(b.emMs||0)-(a.emMs||0));desenhaHist()}
+async function buscaCod(v){
+  v=String(v||'').trim();if(!v)return;
+  if(v.includes('#e=')){try{const j=JSON.parse(decodeURIComponent(escape(atob(v.split('#e=')[1].replace(/-/g,'+').replace(/_/g,'/')))));v=j.c||v}catch(e){}}
+  v=v.toUpperCase().replace(/\s+/g,'');
+  const m=v.match(/^(CME|DES|TER)-(\d{2})(\d{2})(\d{2})-/);
+  if(m){HDIA=`20${m[2]}-${m[3]}-${m[4]}`;$('h_dia').value=HDIA}
+  $('h_tab').textContent='Buscando…';
+  try{const q=await getDocs(query(collection(db,C.emit),where('codes','array-contains',v)));HIST=q.docs.map(d=>({id:d.id,...d.data()}))}catch(e){HIST=[]}
+  fila().filter(r=>(r.codes||[]).includes(v)).forEach(r=>HIST.push({...r,_local:true}));
+  $('h_f').value='';desenhaHist();
+  if(!HIST.length)say('Nenhuma etiqueta com o código '+v+'.');else say('Etiqueta encontrada.','o')}
+function desenhaHist(){
+  const t=$('h_tab');if(!t)return;const f=norm($('h_f').value);
+  const l=HIST.filter(r=>!f||norm([r.item,r.met,r.auto,r.lote,r.resp,(r.codes||[]).join(' ')].join(' ')).includes(f));
+  const nEt=l.reduce((a,r)=>a+(r.status==='CANCELADA'?0:(r.codes||[]).length),0);
+  t.innerHTML=`<table><tr><th>Código</th><th>Tipo</th><th>Material / método</th><th>Lote</th><th>Validade</th><th>Responsável</th><th>Situação</th><th></th></tr>${l.length?l.map(r=>{const[st,cl]=situacao(r),cs=r.codes||[r.id],k=(r.autoId||'')+'_'+r.lote,ci=r.tipo==='CME'?CIC[k]:undefined;
+    return `<tr><td class="etq-cod">${esc(cs[0])}${cs.length>1?'<span class="sub">a '+esc(cs[cs.length-1].slice(-4))+' ('+cs.length+')</span>':''}${r._local?'<span class="sub" style="color:var(--wr)">só neste aparelho</span>':''}</td>
+     <td>${TIPON[r.tipo]||esc(r.tipo)}<span class="sub">${fDT(r.emMs)}</span></td><td>${esc(r.tipo==='CME'?r.item:r.met)}${r.tipo==='CME'&&r.emb?'<span class="sub">'+esc(r.emb)+(r.pecas?' · '+r.pecas+' pç':'')+'</span>':''}</td>
+     <td>${r.lote?esc(r.auto)+' · '+esc(r.lote):'—'}${ci===true?'<span class="sub" style="color:var(--ok)">ciclo salvo</span>':ci===false?'<span class="sub" style="color:var(--er)">ciclo não encontrado</span>':''}</td>
+     <td>${r.val?fD(r.val):'—'}</td><td>${esc(r.resp)}</td><td><span class="st ${cl}">${st}</span>${r.motivo?'<span class="sub">'+esc(r.motivo)+'</span>':''}</td>
+     <td><button class="btn sec mini" type="button" style="display:block;width:100%" data-imp="${esc(r.id)}">Imprimir</button>${n2()&&r.status!=='CANCELADA'&&!r._local?`<button class="btn sec mini" type="button" style="display:block;width:100%" data-can="${esc(r.id)}">Cancelar</button>`:''}</td></tr>`}).join(''):'<tr><td colspan="8">Nenhuma etiqueta neste dia.</td></tr>'}</table><div class="etq-note">${l.length} emissão(ões) · ${nEt} etiqueta(s).</div>`;
+  t.querySelectorAll('button[data-imp]').forEach(b=>b.onclick=()=>{const r=HIST.find(x=>x.id===b.dataset.imp);if(r)imprimeReg(r)});
+  t.querySelectorAll('button[data-can]').forEach(b=>b.onclick=()=>cancela(b.dataset.can))}
+async function cancela(id){
+  const r=HIST.find(x=>x.id===id);if(!r||!n2())return;
+  const m=prompt(`Cancelar ${(r.codes||[id]).length} etiqueta(s) a partir de ${id}?\n\nO registro continua no histórico, marcado como cancelado. Informe o motivo:`,'');if(m===null)return;
+  if(!m.trim())return say('Informe o motivo do cancelamento.');
+  try{await updateDoc(doc(db,C.emit,id),{status:'CANCELADA',motivo:m.trim().slice(0,120),canceladoPor:ME.mat,canceladoEm:serverTimestamp()});r.status='CANCELADA';r.motivo=m.trim();desenhaHist();say('Etiqueta cancelada.','o')}
+  catch(e){say('Não foi possível cancelar: '+(e.code||e.message))}}
+async function confereCiclos(){
+  const ks=[...new Set(HIST.filter(r=>r.tipo==='CME'&&r.autoId&&r.lote&&CIC[r.autoId+'_'+r.lote]===undefined).map(r=>r.autoId+'_'+r.lote))];
+  if(!ks.length){desenhaHist();return say('Nada novo para conferir neste dia.','o')}
+  say(`Conferindo ${ks.length} lote(s)…`,'o');
+  await Promise.all(ks.map(async k=>{const[a,b,l]=k.split('_');try{const s=await getDoc(doc(db,'ciclos',a+'_'+b+'_'+String(l).padStart(6,'0')));CIC[k]=s.exists()}catch(e){}}));
+  desenhaHist();const sem=ks.filter(k=>CIC[k]===false).length;
+  say(sem?`${sem} lote(s) com etiqueta ainda sem ciclo salvo. Pode ser uma carga que ainda está na autoclave.`:'Todos os lotes conferidos têm ciclo salvo.',sem?'e':'o')}
+function csv(){
+  if(!HIST.length)return say('Nada para exportar neste dia.');
+  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',L=[['Código','Tipo','Material','Nº do item','Método','Embalagem','Peças','Máquina','Lote','Data','Validade','Responsável','Matrícula','Situação'].map(q).join(';')];
+  HIST.forEach(r=>(r.codes||[r.id]).forEach(c=>L.push([c,TIPON[r.tipo]||r.tipo,r.item,r.cod,r.met,r.emb,r.pecas||'',r.auto,r.lote||'',fDT(r.est),r.val?fD(r.val):'',r.resp,r.respMat,situacao(r)[0]].map(q).join(';'))));
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+L.join('\r\n')],{type:'text/csv;charset=utf-8'}));a.download=`etiquetas-${HDIA}.csv`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
+
+// ===== Ajustes (enfermeiro e administrador) =====
+function vAjustes(){
+  if(!n2()){VIEW='EMITIR';return render()}
+  const c=CFG.cme,d=CFG.des,f=v=>v===''||v==null?'':String(v).replace('.',',');
+  const pre=(id,w,h)=>`<select id="${id}"><option value="">Personalizado</option>${TAMS.map(t=>`<option ${t===`${w} × ${h}`?'selected':''}>${t}</option>`).join('')}</select>`;
+  $('etqBody').innerHTML=`<div class="card"><h2>Etiqueta do preparo (autoclave)</h2>
+    <label class="etq-chk"><input type="checkbox" id="a_imp" ${CFG.autoImp!==false?'checked':''}> Imprimir assim que emitir</label>
+    <label class="etq-chk"><input type="checkbox" id="a_qr" ${CFG.qr?'checked':''}> Mostrar QR Code de consulta</label>
+    <label class="etq-chk"><input type="checkbox" id="a_val" ${CFG.useVal?'checked':''}> Imprimir validade (pela embalagem)</label>
+    <div class="g"><div><label for="a_head">Cabeçalho</label><input id="a_head" maxlength="40" value="${esc(CFG.head)}"></div>
+     <div><label for="a_lp">Tamanhos comuns</label>${pre('a_lp',c.lw,c.lh)}</div>
+     <div><label for="a_lw">Largura (mm)</label><input id="a_lw" inputmode="decimal" value="${f(c.lw)}"></div><div><label for="a_lh">Altura (mm)</label><input id="a_lh" inputmode="decimal" value="${f(c.lh)}"></div>
+     <div><label for="a_mx">Margem nas laterais (mm)</label><input id="a_mx" inputmode="decimal" value="${f(c.mgX)}"></div><div><label for="a_my">Margem em cima e embaixo (mm)</label><input id="a_my" inputmode="decimal" value="${f(c.mgY)}"></div>
+     <div><label for="a_ox">Mover para a direita (mm)</label><input id="a_ox" inputmode="decimal" value="${f(c.offX)}"></div><div><label for="a_oy">Mover para baixo (mm)</label><input id="a_oy" inputmode="decimal" value="${f(c.offY)}"></div></div>
+    <p class="etq-note">Se a impressora imprimir torto para um lado, use o "mover" (número negativo vai para o outro lado, ex.: -1,5).</p>
+    <h3>Embalagens e validade</h3><p class="etq-note" style="margin-top:0">Uma por linha: nome ; dias. Ex.: Papel grau cirúrgico ; 30. Os prazos iniciais são exemplos: use os do protocolo validado da instituição.</p>
+    <textarea id="a_emb" class="etq-ta">${esc(CFG.emb.map(e=>e.nome+' ; '+e.dias).join('\n'))}</textarea>
+    <label for="a_url">Endereço usado no QR Code (deixe vazio para o automático)</label><input id="a_url" inputmode="url" value="${esc(CFG.url||'')}" placeholder="${esc(location.origin+location.pathname)}"></div>
+   <div class="card"><h2>Desinfecção e termodesinfecção</h2><div class="g">
+     <div><label for="a_dm">Métodos de desinfecção (um por linha)</label><textarea id="a_dm" class="etq-ta">${esc(d.mets.join('\n'))}</textarea></div>
+     <div><label for="a_tm">Métodos de termodesinfecção (um por linha; pedem o lote)</label><textarea id="a_tm" class="etq-ta">${esc(CFG.ter.mets.join('\n'))}</textarea></div>
+     <div><label for="a_dd">Validade da desinfecção (dias)</label><input id="a_dd" inputmode="numeric" value="${esc(d.dias)}"></div><div><label for="a_td">Validade da termodesinfecção (dias)</label><input id="a_td" inputmode="numeric" value="${esc(CFG.ter.dias)}"></div></div>
+    <h3>Tamanho e rolo</h3><p class="etq-note" style="margin-top:0">Largura e altura vazias: usa o mesmo tamanho do preparo.</p><div class="g">
+     <div><label for="a_dlp">Tamanhos comuns</label>${pre('a_dlp',d.lw,d.lh)}</div>
+     <div><label for="a_dw">Largura (mm)</label><input id="a_dw" inputmode="decimal" value="${f(d.lw)}" placeholder="igual ao preparo"></div><div><label for="a_dh">Altura (mm)</label><input id="a_dh" inputmode="decimal" value="${f(d.lh)}" placeholder="igual ao preparo"></div>
+     <div><label for="a_dmx">Margem nas laterais (mm)</label><input id="a_dmx" inputmode="decimal" value="${f(d.mgX)}" placeholder="igual ao preparo"></div><div><label for="a_dmy">Margem em cima e embaixo (mm)</label><input id="a_dmy" inputmode="decimal" value="${f(d.mgY)}" placeholder="igual ao preparo"></div>
+     <div><label for="a_dox">Mover para a direita (mm)</label><input id="a_dox" inputmode="decimal" value="${f(d.offX)}" placeholder="igual ao preparo"></div><div><label for="a_doy">Mover para baixo (mm)</label><input id="a_doy" inputmode="decimal" value="${f(d.offY)}" placeholder="igual ao preparo"></div>
+     <div><label for="a_dc">Etiquetas lado a lado no rolo</label><select id="a_dc">${[1,2,3].map(n=>`<option value="${n}" ${+d.cols===n?'selected':''}>${n===1?'1 (uma por linha)':n+' colunas'}</option>`).join('')}</select></div>
+     <div><label for="a_dg">Espaço entre as colunas (mm)</label><input id="a_dg" inputmode="decimal" value="${f(d.gapX)}"></div>
+     <div><label for="a_dp">Largura do papel na impressora (mm)</label><input id="a_dp" inputmode="decimal" value="${f(d.pw)}" placeholder="automática"></div></div>
+    <label class="etq-chk"><input type="checkbox" id="a_df" ${d.fill!==false?'checked':''}> Completar a linha com cópias (ex.: 1 etiqueta sai repetida nas 3 colunas)</label></div>
+   <div id="msg"></div><button class="btn" type="button" id="a_salvar" style="width:100%;margin-bottom:14px">Salvar ajustes</button>
+   <div class="card"><h2>Uso do plano gratuito</h2><p class="etq-note" style="margin-top:0">Mostra só o que o módulo Etiquetas gravou (cada emissão = 2 gravações). O plano gratuito permite ${LIMITE_GRAV.toLocaleString('pt-BR')} gravações por dia, somando todos os módulos. O número exato de tudo fica no console do Firebase → Firestore → Uso.</p>
+    <button class="btn sec mini" type="button" id="a_uso">Ver os últimos 7 dias</button><div class="tw" id="a_usoT"></div></div>
+   <div class="card"><h2>Limpeza a cada 6 meses</h2><p class="etq-note" style="margin-top:0">Antes de limpar, exporte cada dia pelo Histórico (CSV). A exclusão dos registros antigos é feita pelo administrador no console do Firebase, junto com a limpeza dos ciclos.</p></div>`;
+  const liga=(sel,w,h)=>$(sel).onchange=()=>{const v=$(sel).value;if(v){const[a,b]=v.split('×').map(s=>s.trim());$(w).value=a;$(h).value=b}else{$(w).value='';$(h).value=''}};
+  liga('a_lp','a_lw','a_lh');liga('a_dlp','a_dw','a_dh');
+  $('a_salvar').onclick=salvaAjustes;$('a_uso').onclick=uso}
+async function salvaAjustes(){
+  const g=i=>$(i).value.trim(),nn=(i,min,max,opt)=>{const v=g(i);if(v===''&&opt)return'';const x=num(v);if(isNaN(x)||x<min||x>max)throw new Error('Confira o campo "'+(document.querySelector(`label[for="${i}"]`)||{}).textContent+'"');return x};
+  try{
+    const emb=lines(g('a_emb')).map(l=>{const[a,b]=l.split(/[;|]/);const dd=Math.round(num(b));if(!a||!a.trim()||isNaN(dd)||dd<0||dd>3650)throw new Error('Embalagem inválida: "'+l+'". Use: nome ; dias');return{nome:a.trim().slice(0,40),dias:dd}});
+    if(!emb.length)throw new Error('Mantenha ao menos uma embalagem.');
+    const dm=lines(g('a_dm')),tm=lines(g('a_tm'));if(!dm.length)throw new Error('Mantenha ao menos um método de desinfecção.');
+    const dW=nn('a_dw',20,150,true),dH=nn('a_dh',10,150,true);if((dW==='')!==(dH===''))throw new Error('Na desinfecção, preencha largura e altura, ou deixe as duas vazias.');
+    const novo={head:g('a_head')||DEF.head,qr:$('a_qr').checked,autoImp:$('a_imp').checked,useVal:$('a_val').checked,url:g('a_url'),emb,
+      cme:{lw:nn('a_lw',20,150),lh:nn('a_lh',10,150),mgX:nn('a_mx',0,20),mgY:nn('a_my',0,20),offX:nn('a_ox',-20,20),offY:nn('a_oy',-20,20)},
+      des:{lw:dW,lh:dH,mgX:nn('a_dmx',0,20,true),mgY:nn('a_dmy',0,20,true),offX:nn('a_dox',-20,20,true),offY:nn('a_doy',-20,20,true),cols:+$('a_dc').value,gapX:nn('a_dg',0,30,true)||0,pw:nn('a_dp',20,300,true),fill:$('a_df').checked,mets:dm,dias:Math.round(nn('a_dd',0,3650))},
+      ter:{mets:tm,dias:Math.round(nn('a_td',0,3650))},porUlt:ME.mat};
+    say('Salvando…','o');await setDoc(doc(db,C.cfg,'geral'),novo);CFG=mescla(DEF,novo);guardaLocal();say('Ajustes salvos. Valem para todos os computadores na próxima vez que o módulo for aberto.','o');
+  }catch(e){say(e.code?'Não foi possível salvar: '+e.code:e.message)}}
+async function uso(){
+  const t=$('a_usoT');t.textContent='Lendo…';const dias=[];for(let i=0;i<7;i++)dias.push(dk(now()-i*864e5));
+  const rows=await Promise.all(dias.map(async d=>{const r={dia:d.dia,em:0,et:0};await Promise.all(['CME','DES','TER'].map(async k=>{try{const s=await getDoc(doc(db,C.cont,k+'_'+d.k));if(s.exists()){r.em+=+s.data().em||0;r.et+=+s.data().n||0}}catch(e){}}));return r}));
+  t.innerHTML=`<table class="etq-uso"><tr><th>Dia</th><th>Emissões</th><th>Etiquetas</th><th>Gravações (aprox.)</th><th>% do limite diário</th></tr>${rows.map(r=>{const gv=r.em*2,p=gv/LIMITE_GRAV*100;
+    return `<tr><td>${r.dia.split('-').reverse().join('/')}</td><td>${r.em}</td><td>${r.et}</td><td>${gv}</td><td style="font-weight:700;color:${p>=70?'var(--er)':p>=40?'var(--wr)':'var(--ok)'}">${p.toFixed(1).replace('.',',')}%</td></tr>`}).join('')}</table>`}
+
+// ---------- Entrada do módulo ----------
+export async function abrir(){
+  css();VIEW='EMITIR';SEL=null;TEST=null;root.innerHTML='<div class="card">Carregando etiquetas…</div>';
+  await Promise.all([carregaCfg(),sincCat().catch(()=>{}),loadEst()]);
+  render();enviaFila();
+  clearInterval(TIMER);TIMER=setInterval(()=>{if(!$('etqBody')){clearInterval(TIMER);return}enviaFila()},120000);
+}

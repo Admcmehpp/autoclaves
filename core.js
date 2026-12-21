@@ -209,7 +209,8 @@ const tm=t=>t&&t.toMillis?t.toMillis():0;
 // ===== Módulos disponíveis (cada um é um arquivo) =====
 const MODULOS=[
   {id:'autoclaves',nome:'Autoclaves',desc:'Ciclos das autoclaves, itens, indicadores e backup mensal.',arquivo:()=>import('./autoclaves.js')},
-  {id:'termo',nome:'Termodesinfectora',desc:'Ciclos da Termo 01 e Termo 02, itens, falhas e indicadores.',arquivo:()=>import('./termo.js')}
+  {id:'termo',nome:'Termodesinfectora',desc:'Ciclos da Termo 01 e Termo 02, itens, falhas e indicadores.',arquivo:()=>import('./termo.js')},
+  {id:'etiquetas',nome:'Etiquetas',desc:'Etiquetas do preparo, da desinfecção e da termodesinfecção.',arquivo:()=>import('./etiquetas.js')}
 ];
 const nivel2=()=>!!ME&&ME.perfil!=='OPERADOR';
 const mostraInicio=v=>{const b=$('inicio');if(b)b.className=v?'':'h'};

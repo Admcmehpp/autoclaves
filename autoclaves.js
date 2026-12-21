@@ -10,9 +10,14 @@ const AUTOS=[{id:'AUTO_1',nome:'AUTO 1',tipo:'VAPOR'},{id:'AUTO_2',nome:'AUTO 2'
 const TIPOS={VAPOR:{BORRACHA:'Borrachas 121 °C',INSTR:'Instrumental 134 °C',PESADO:'Instrumental pesado 134 °C',VACUO:'Teste de vácuo',BOWIE:'Bowie-Dick',PRE:'Pré-aquecimento'},
  PEROXIDO:{RAPIDO:'Rápido sem lúmen',SEMLUMEN:'Ciclo sem lúmen',COMLUMEN:'Ciclo com lúmen',FLEXIVEL:'Ciclo flexível',VAZAMENTO:'Teste de vazamento'}};
 const CARGA={BORRACHA:1,INSTR:1,PESADO:1,RAPIDO:1,SEMLUMEN:1,COMLUMEN:1,FLEXIVEL:1};
-// Agente esterilizante (copo V-PRO): vale 14 dias depois de instalado e rende 15 ciclos (Rápido sem lúmen conta 0,5).
-// Confira no manual do equipamento; para mudar, altere aqui.
-const AG={dias:14,ciclos:15,avisoCiclos:3};
+// Agente esterilizante VAPROX HC (copo da V-PRO maX 2): vale 14 dias depois de instalado.
+// Rendimento (STERIS, consumíveis V-PRO): copo grande PB011 = 15 ciclos padrão (ou 30 Rápidos sem lúmen);
+// copo pequeno PB012 = 4 ciclos padrão (ou 8 Rápidos). Lúmen, Sem lúmen e Flexível injetam 4 pulsos de agente;
+// o Rápido sem lúmen injeta 2 pulsos (metade). O teste de vazamento não usa agente.
+const AG={dias:14,ciclos:15};
+const COPOS={15:'Copo grande (PB011) · 15 ciclos padrão ou 30 rápidos',4:'Copo pequeno (PB012) · 4 ciclos padrão ou 8 rápidos'};
+const capAg=e=>+e.agCap||AG.ciclos;
+const avisoAg=cap=>cap>=10?3:1; // avisa quando restarem 3 ciclos (copo grande) ou 1 ciclo (copo pequeno)
 const PESO={RAPIDO:.5,SEMLUMEN:1,COMLUMEN:1,FLEXIVEL:1};
 const CICLOS4=[['RAPIDO','Rápido sem lúmen'],['SEMLUMEN','Ciclo sem lúmen'],['COMLUMEN','Ciclo com lúmen'],['FLEXIVEL','Ciclo flexível']];
 function pascoa(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mes=Math.floor((h+l-7*m+114)/31),dia=((h+l-7*m+114)%31)+1;return Date.UTC(y,mes-1,dia)/864e5}
@@ -106,7 +111,7 @@ function render(){
   const op=Object.keys(t).map(k=>`<option value="${k}">${t[k]}</option>`).join(''),mo=Object.keys(MOTIVOS).map(k=>`<option value="${k}">${MOTIVOS[k]}</option>`).join('');
   root.innerHTML=`${tabsHtml()}
   <div id="chips"></div><div id="pcdAviso"></div><div id="balao"></div><div id="abAviso" class="aviso"></div><div id="parAviso" class="aviso"></div>
-  ${v?'':`<div class="card" id="agCard"><h2>Agente esterilizante (V-PRO)</h2><div id="agTxt"></div><button type="button" class="btn" id="trocaAg" style="margin-top:8px">Registrar troca do agente</button></div>`}
+  ${v?'':`<div class="card" id="agCard"><h2>Agente esterilizante (V-PRO)</h2><div id="agTxt"></div><p class="mut" style="font-size:13px;margin:6px 0">Cada ciclo desconta do copo: Lúmen, Sem lúmen e Flexível = 1 ciclo; Rápido sem lúmen = ½ ciclo; teste de vazamento = não desconta. Os ciclos da Engenharia clínica e da Contingência também descontam.</p><label for="agCap">Copo que será instalado na troca</label><select id="agCap" style="max-width:420px">${Object.keys(COPOS).sort((a,b)=>b-a).map(k=>`<option value="${k}">${COPOS[k]}</option>`).join('')}</select><br><button type="button" class="btn" id="trocaAg" style="margin-top:8px">Registrar troca do agente</button></div>`}
   <details class="card" id="ocCard"><summary>Ocorrências: ciclo abortado e máquina parada</summary>
    <h3>Sinalizar ciclo abortado</h3><p style="margin:0 0 6px;color:var(--mut);font-size:13px">Use quando a máquina abortar um ciclo que já foi salvo. O enfermeiro revisa e confirma. O material do lote entra na conta de desperdício.</p>
    <div class="g"><div><label for="abl">Lote do ciclo (${A.nome})</label><input id="abl" inputmode="numeric" value="${e.lote||''}"></div>
@@ -142,6 +147,7 @@ function render(){
   <div class="card"><h2>Reimprimir ciclo</h2><label for="rl">Número do lote da ${A.nome}</label><div style="display:flex;gap:8px"><input id="rl" inputmode="numeric" style="max-width:180px"><button class="btn sec" id="reimp" type="button">Reimprimir</button></div></div>
   ${ME.perfil==='ADMIN'?`<details class="card" id="admBox" style="margin-top:14px"><summary>Administração do módulo</summary>
    <h3>Setores (usados no cadastro de itens e nos indicadores)</h3><div style="display:flex;gap:8px;flex-wrap:wrap"><input id="sn" placeholder="Ex.: Centro Cirúrgico" style="max-width:260px"><button class="btn" id="adds" type="button">Adicionar setor</button></div><div id="slist" style="margin-top:8px"></div><div id="msg5"></div>
+   <h3>Impressão</h3><label style="display:flex;gap:8px;align-items:center;font-weight:500;color:var(--tx)"><input type="checkbox" id="vbio" ${IMPCFG.versoBio?'checked':''} style="width:auto;min-height:0"> Imprimir a 2ª página (verso) para colar a etiqueta com o resultado do biológico</label><div id="msg8" class="mut" style="font-size:13px;margin-top:4px">${IMPCFG.versoBio?'Ligado: ciclos com biológico saem com a 2ª página.':'Desligado: ciclos com biológico saem só com a 1ª página.'}</div>
    <h3>Empresas de OPME (aparecem na lista para o técnico)</h3><div style="display:flex;gap:8px;flex-wrap:wrap"><input id="en" placeholder="Nome da empresa" maxlength="60" style="max-width:260px"><button class="btn" id="adde" type="button">Adicionar empresa</button></div><div id="elist" style="margin-top:8px"></div><div id="msg7"></div>
 </details>`:''}`;
   painel();lista();avisoN2();
@@ -153,6 +159,7 @@ function render(){
   $('sq').addEventListener('keydown',x=>{if(x.key==='Enter'){x.preventDefault();$('scan').focus()}});
   $('tipo').onchange=atualiza;$('exe').onchange=atualiza;atualiza();$('abreNovo').onclick=()=>abreNovo('');$('fechaNovo').onclick=()=>{$('novoItem').style.display='none'};$('enviaNovo').onclick=solicitaItem;$('sugest').onclick=ev=>{const b=ev.target.closest('button[data-cod]');if(b){const c=[...CAT,...CATP].find(y=>String(y.codigo)===b.dataset.cod);if(c)poe(c)}};
   $('salvar').onclick=salvar;$('reimp').onclick=reimprimir;if($('trocaPcd'))$('trocaPcd').onclick=trocarPcd;if($('trocaAg'))$('trocaAg').onclick=trocarAgente;$('abbtn').onclick=sinalizarAborto;if($('parIni'))$('parIni').onclick=iniciaParada;if($('parFim'))$('parFim').onclick=fimParada;
+    if($('vbio'))$('vbio').onchange=salvaVerso;
     if($('adde')){$('adde').onclick=addEmp;listaEmp();$('elist').onclick=ev=>{const b=ev.target.closest('button[data-e]');if(b)tiraEmp(b.dataset.e)}}
     if($('adds')){$('adds').onclick=addSetor;listaSetores();$('slist').onclick=ev=>{const b=ev.target.closest('button[data-s]');if(b)tiraSetor(b.dataset.s)}}
   $('mat').focus();
@@ -299,6 +306,8 @@ async function salvar(){
   if(sem.length)return msg('Informe o número e/ou o tamanho de cada peça: '+[...new Set(sem.map(i=>i.item))].join(', ')+'.');
   const opf=(CARGA[tipo]&&!eng&&$('exe').value!=='CONTINGENCIA')?itens.filter(i=>i.opme&&+i.qtd>0&&(!i.opme.pac||!i.opme.emp||!i.opme.cir)):[];
   if(opf.length)return msg('OPME: preencha paciente, empresa e cirurgião de: '+[...new Set(opf.map(i=>i.item))].join(', ')+'.');
+  if(!v&&PESO[tipo]){const ea=EST[A.id]||{};if(ea.agVence){const rest=capAg(ea)-(ea.agUso||0);
+    if(rest<PESO[tipo]&&!confirm('Pelo sistema, o agente esterilizante não tem o suficiente para este ciclo: o ciclo usa '+fmtN(PESO[tipo])+' e resta '+fmtN(Math.max(0,rest))+'.\n\nSe o copo já foi trocado na máquina, clique em Cancelar e use "Registrar troca do agente" antes.\n\nSalvar mesmo assim?'))return msg('Ciclo não salvo. Registre a troca do agente e salve de novo.')}}
   msg('Salvando…','o');let r;
   try{
     await runTransaction(db,async tx=>{
@@ -311,7 +320,7 @@ async function salvar(){
       if(tipo==='VACUO')n.tVac=serverTimestamp();
       if(r.bio&&r.val)n.tVal=serverTimestamp();
       if(r.carga)n.cargaAposBowie=true;
-      if(!v&&r.carga)n.agUso=(e.agUso||0)+(PESO[tipo]||1);
+      if(!v&&PESO[tipo])n.agUso=(e.agUso||0)+PESO[tipo];
       if(!r.eng&&['BORRACHA','INSTR','PESADO','PRE'].includes(tipo))n.tQuente=serverTimestamp();
       tx.set(er,n,{merge:true});
       tx.set(doc(db,'ciclos',A.id+'_'+String(p.lote).padStart(6,'0')),{autoclave:A.nome,lote:+p.lote,tipo,executor:p.executor,turno:p.turno,matricula:p.mat,operador:cs.data().nome,
@@ -375,7 +384,7 @@ function folha(c,reimp){
   const rs=nomes.map(k=>[k,setores[k].reduce((x,i)=>x+(+i.qtd||0),0)]);let resumo='';
   for(let i=0;i<rs.length;i+=2){const a=rs[i],b=rs[i+1];resumo+=`<tr><td>${esc(a[0])}</td><td style="text-align:center;width:14mm">${a[1]}</td>${b?`<td>${esc(b[0])}</td><td style="text-align:center;width:14mm">${b[1]}</td>`:'<td></td><td></td>'}</tr>`}
   const reg=String(c.autoclave).replace(' ','_')+'_'+String(c.lote).padStart(6,'0');
-  const verso=bio?`<div class="verso"><h2>Verso: resultado do biológico</h2><table>
+  const verso=bio&&IMPCFG.versoBio?`<div class="verso"><h2>Verso: resultado do biológico</h2><table>
     <tr><td><b>Autoclave:</b> ${esc(c.autoclave)}</td><td><b>Lote do ciclo:</b> ${esc(c.lote)}</td></tr>
     <tr><td colspan="2"><b>Data/hora do registro:</b> ${fdt(c.criadoEm)}</td></tr>
     <tr><td><b>Motivo:</b> ${esc(MOTIVOS[c.motivoBio]||c.motivoBio)}</td><td><b>Lote do biológico:</b> ${esc(c.loteBio)}</td></tr></table>
@@ -447,12 +456,12 @@ async function renderCad(){
    <div><label for="fb">Buscar (código, item ou setor)</label><input id="fb" autocomplete="off"></div></div>
    <div id="a_delbar" style="margin-top:8px"></div><div class="tw"><table id="tcad"></table></div><div id="mais" style="margin-top:6px"></div><div id="msgc" style="margin-top:8px"></div></div>
   <div class="card" id="fcad"><h2>Cadastrar item</h2><p style="margin:0 0 8px;color:var(--mut)">Deixe o código vazio para o sistema dar o próximo número. Os técnicos também solicitam itens na tela do ciclo: eles aparecem aqui como <b>Pendente</b> para você revisar, ajustar e aprovar.</p>${formItem(adm)}</div>
-  <div class="card"><h2>Cadastrar vários itens por planilha</h2><p class="mut" style="margin:0 0 8px">1) Baixe o modelo em Excel. 2) Preencha uma linha por item (a aba "Listas" do modelo mostra os setores e os ciclos da AUTO 4). 3) Envie o arquivo: o sistema mostra um resumo e só importa depois que você confirmar. Linha com o mesmo código de um item existente atualiza esse item.</p>
-   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn sec" id="a_mod" type="button">Baixar modelo</button><input type="file" id="a_arq" accept=".xlsx,.xls,.csv" style="max-width:340px"></div><div id="a_imp" style="margin-top:8px;white-space:pre-line"></div></div>`;
+  <div class="card"><h2>Planilha: cadastrar vários itens ou exportar o cadastro</h2><p class="mut" style="margin:0 0 8px">1) Baixe o modelo em Excel. 2) Preencha uma linha por item (a aba "Listas" do modelo mostra os setores e os ciclos da AUTO 4). 3) Envie o arquivo: o sistema mostra um resumo e só importa depois que você confirmar. Linha com o mesmo código de um item existente atualiza esse item.</p>
+   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn sec" id="a_exp" type="button">Exportar cadastro (Excel)</button><button class="btn sec" id="a_mod" type="button">Baixar modelo</button><input type="file" id="a_arq" accept=".xlsx,.xls,.csv" style="max-width:340px"></div><div id="a_imp" style="margin-top:8px;white-space:pre-line"></div></div>`;
   bindTabs();$('fs').value=FS;$('fb').value=FB;tabela();
   $('fm').value=MOSTRA;$('fm').onchange=()=>{MOSTRA=$('fm').value;tabela()};
   $('fs').onchange=()=>{FS=$('fs').value;tabela()};$('fb').oninput=()=>{FB=$('fb').value;tabela()};
-  $('addi').onclick=addCat;$('a_mod').onclick=baixaModelo;$('a_arq').onchange=lePlanilha;
+  $('addi').onclick=addCat;$('a_mod').onclick=baixaModelo;$('a_exp').onclick=exportaCad;$('a_arq').onchange=lePlanilha;
   $('nde').oninput=$('nate').oninput=()=>{if(($('nde').value.trim()||$('nate').value.trim())&&!/NUM|AMBOS/.test($('iref').value))$('iref').value=$('iref').value==='TAM'?'AMBOS':'NUM'};
   $('itam').oninput=()=>{if($('itam').value.trim()&&!/TAM|AMBOS/.test($('iref').value))$('iref').value=$('iref').value==='NUM'?'AMBOS':'TAM'};
   $('il').onchange=()=>{const l=$('il').value==='Sim';document.querySelectorAll('.ck4').forEach(k=>{k.checked=l?k.value==='COMLUMEN':true})};
@@ -536,6 +545,22 @@ async function apagaItens(cods){
   try{await addDoc(collection(db,'auditoria'),{criadoEm:serverTimestamp(),matricula:ME.mat,acao:'ITEM_APAGADO',detalhe:l.map(c=>c.codigo+' · '+c.item).join('; ').slice(0,900)})}catch(e){}
   await bumpCat();try{await sincCat(true)}catch(e){}
   await renderCad();$('msgc').textContent=ok+' item(ns) apagado(s).'+(er.length?' Não consegui apagar: '+er.join(', ')+'.':'')}
+// ===== Exportar o cadastro de itens (Excel) — mesmo formato do modelo de importação + situação =====
+const IDLBL={'':'Nada',NUM:'Nº',TAM:'Tamanho',AMBOS:'Nº e tamanho'};
+async function exportaCad(){
+  const x=$('a_imp');x.textContent='Gerando o arquivo…';
+  try{
+    const l=(await getDocs(collection(db,'catalogo'))).docs.map(d=>({codigo:d.id,...d.data()})).sort((a,b)=>String(a.item).localeCompare(String(b.item),'pt-BR'));
+    const sn=v=>v?'Sim':'Não',cic=c=>(c.ciclos||[]).map(k=>(CICLOS4.find(z=>z[0]===k)||[k,k])[1]).join('; ');
+    const rows=[[...COLS,'Situação','Solicitado por','Cadastrado/decidido por']];
+    l.forEach(c=>rows.push([c.codigo,c.item||'',c.setor||'',typeof c.valor==='number'?c.valor:'',sn(c.bio),sn(c.lumen),sn(c.opme),cic(c),c.obs||'',IDLBL[identOf(c)],temFaixa(c)?c.numDe+'-'+c.numAte:'',(c.tamanhos||[]).join('; '),(STATUS[stOf(c)]||[0,stOf(c)])[1],c.solicitadoPor||'',c.decididoPor||'']));
+    const X=await import(XLSXURL),wb=X.utils.book_new();
+    X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(rows),'Itens');
+    X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet([['Setores'],...SETORES.map(v=>[v]),[],['Empresas de OPME'],...EMPRESAS.map(v=>[v]),[],['Ciclos da AUTO 4'],...CICLOS4.map(c=>[c[1]])]),'Listas');
+    X.writeFile(wb,'Cadastro itens autoclaves '+new Date().toLocaleDateString('pt-BR').replace(/\//g,'-')+'.xlsx');
+    try{await addDoc(collection(db,'auditoria'),{criadoEm:serverTimestamp(),matricula:ME.mat,acao:'EXPORTACAO_CADASTRO',detalhe:l.length+' item(ns)'})}catch(e){}
+    x.textContent='Cadastro exportado: '+l.length+' item(ns). O arquivo pode ser enviado de volta pelo botão de importar (as colunas extras são ignoradas).';
+  }catch(e){x.textContent='Não consegui exportar: '+(e.message||e)}}
 // ===== Cadastro de vários itens por planilha (Excel) =====
 const COLS=['Código (opcional)','Descrição','Setor','Valor unitário R$ (opcional)','Exige biológico (Sim/Não)','Tem lúmen (Sim/Não)','OPME (Sim/Não)','Ciclos da AUTO 4 (separe com ;)','Observação','Informar ao lançar (Nada / Nº / Tamanho / Nº e tamanho)','Números das peças (ex.: 0-20)','Tamanhos (separe com ;)'];
 let IMP=[];
@@ -743,6 +768,12 @@ async function baixarExcel(){
 }
 
 // ===== Setores, ocorrências (abortado, parada) =====
+async function salvaVerso(){
+  const on=$('vbio').checked,x=$('msg8');
+  try{await setDoc(doc(db,'config','impressao'),{versoBio:on,por:ME.mat,em:serverTimestamp()},{merge:true});IMPCFG.versoBio=on;
+    x.textContent=on?'Ligado: ciclos com biológico saem com a 2ª página.':'Desligado: ciclos com biológico saem só com a 1ª página.';
+    try{await addDoc(collection(db,'auditoria'),{criadoEm:serverTimestamp(),matricula:ME.mat,acao:'VERSO_BIOLOGICO',detalhe:on?'ligado':'desligado'})}catch(e){}}
+  catch(e){$('vbio').checked=!on;x.textContent='Erro: '+(e.code||e.message)}}
 function listaEmp(){const b=$('elist');if(b)b.innerHTML=EMPRESAS.length?EMPRESAS.map(x=>`<span class="tag" style="background:var(--in);color:var(--tx);margin:0 6px 6px 0">${esc(x)} <button type="button" data-e="${esc(x)}" aria-label="Remover ${esc(x)}" style="background:none;border:0;color:var(--er);cursor:pointer;font-size:18px">×</button></span>`).join(''):'<span class="mut">Nenhuma empresa cadastrada. Enquanto a lista estiver vazia, o técnico digita o nome da empresa.</span>'}
 async function gravaEmp(l,t){try{await setDoc(doc(db,'config','empresas'),{lista:l});EMPRESAS=l;listaEmp();$('msg7').textContent=t;try{await addDoc(collection(db,'auditoria'),{criadoEm:serverTimestamp(),matricula:ME.mat,acao:'EMPRESAS_OPME',detalhe:t})}catch(e){}}catch(e){$('msg7').textContent='Erro: '+(e.code||e.message)}}
 async function addEmp(){const n=$('en').value.trim().replace(/\s+/g,' ');if(!n)return $('msg7').textContent='Informe o nome da empresa.';
@@ -838,24 +869,25 @@ function indX(){
 }
 function agStat(e){
   if(!e.agVence)return{nivel:1,c:'wr',g:'!',txt:'não registrado',msg:'Agente esterilizante não registrado. Use "Registrar troca do agente" para controlar validade e ciclos.',det:''};
-  const uso=e.agUso||0,rest=Math.max(0,AG.ciclos-uso),vd=civil(e.agVence),ant=naoUtil(vd)?2:1,dt=dataHora(e.agVence);
-  const porPrazo=now()>=e.agVence,porCiclo=uso>=AG.ciclos,r=fmtN(rest);
-  const det='Lote do agente: '+(e.agId||'—')+' · vence em '+dt+' · usados '+fmtN(uso)+' de '+AG.ciclos+' ciclos (restam '+r+').';
-  if(porPrazo||porCiclo)return{nivel:2,c:'er',g:'✖',txt:'vencido: trocar',msg:'AGENTE ESTERILIZANTE VENCIDO ('+(porPrazo?'prazo de '+AG.dias+' dias':AG.ciclos+' ciclos')+' esgotado). O equipamento descarta o que sobrou e pede agente novo. Troque o agente e registre a troca.',det};
-  const avPrazo=civil(now())>=vd-ant,avCiclo=rest<=AG.avisoCiclos;
+  const cap=capAg(e),uso=e.agUso||0,rest=Math.max(0,cap-uso),vd=civil(e.agVence),ant=naoUtil(vd)?2:1,dt=dataHora(e.agVence);
+  const porPrazo=now()>=e.agVence,porCiclo=uso>=cap,r=fmtN(rest);
+  const det='Lote do agente: '+(e.agId||'—')+' · '+(cap===4?'copo pequeno':'copo grande')+' · vence em '+dt+' · usados '+fmtN(uso)+' de '+cap+' ciclos padrão. Restam '+r+' ciclos padrão (Lúmen, Sem lúmen ou Flexível) ou '+fmtN(rest*2)+' Rápidos sem lúmen.';
+  if(porPrazo||porCiclo)return{nivel:2,c:'er',g:'✖',txt:'vencido: trocar',msg:'AGENTE ESTERILIZANTE VENCIDO ('+(porPrazo?'prazo de '+AG.dias+' dias':cap+' ciclos')+' esgotado). O equipamento descarta o que sobrou e pede agente novo. Troque o agente e registre a troca.',det};
+  const avPrazo=civil(now())>=vd-ant,avCiclo=rest<=avisoAg(cap);
   if(avPrazo||avCiclo)return{nivel:1,c:'wr',g:'!',txt:'vence '+dt.slice(0,5)+' · restam '+r,msg:'ATENÇÃO: o agente esterilizante está perto do vencimento (vence em '+dt+'; restam '+r+' ciclos). Providencie um agente novo.',det};
   return{nivel:0,c:'ok',g:'✔',txt:'vence '+dt.slice(0,5)+' · restam '+r,det};
 }
 async function trocarAgente(){
   const e=EST[A.id]||{},g=agStat(e);
-  const id=prompt('Registrar troca do agente esterilizante da '+A.nome+'.\n\nInforme o lote do NOVO agente (como está na embalagem):');
+  const cap=+(($('agCap')||{}).value)||AG.ciclos;
+  const id=prompt('Registrar troca do agente esterilizante da '+A.nome+'.\n'+COPOS[cap]+'\n\nInforme o lote do NOVO agente (como está na embalagem):');
   if(id===null)return;const idn=id.trim();if(!idn)return msg('Informe o lote do novo agente.');
   if(e.agVence&&g.nivel<2&&!confirm('O agente atual ainda está no prazo ('+g.det+'). Registrar a troca mesmo assim?'))return;
   const t=now(),venc=t+AG.dias*864e5;
   try{
     await runTransaction(db,async tx=>{
-      tx.set(doc(db,'estado',A.id),{agId:idn,agIni:t,agVence:venc,agUso:0,agTrocaPor:ME.mat,atualizadoEm:serverTimestamp()},{merge:true});
-      tx.set(doc(collection(db,'auditoria')),{criadoEm:serverTimestamp(),autoclave:A.nome,matricula:ME.mat,acao:'TROCA_AGENTE',detalhe:'Agente anterior: '+(e.agId||'—')+' com '+fmtN(e.agUso||0)+' ciclos; novo agente: '+idn+' (vence em '+dataHora(venc)+')'});
+      tx.set(doc(db,'estado',A.id),{agId:idn,agIni:t,agVence:venc,agUso:0,agCap:cap,agTrocaPor:ME.mat,atualizadoEm:serverTimestamp()},{merge:true});
+      tx.set(doc(collection(db,'auditoria')),{criadoEm:serverTimestamp(),autoclave:A.nome,matricula:ME.mat,acao:'TROCA_AGENTE',detalhe:'Agente anterior: '+(e.agId||'—')+' com '+fmtN(e.agUso||0)+' ciclos; novo agente: '+idn+' ('+(cap===4?'copo pequeno, 4':'copo grande, 15')+' ciclos; vence em '+dataHora(venc)+')'});
     });
     await loadEst();render();publicaAlerta();msg('Troca registrada. Novo agente vence em '+dataHora(venc)+'.','o');
   }catch(err){msg('Não foi possível registrar a troca: '+(err.code||err.message))}
@@ -863,17 +895,18 @@ async function trocarAgente(){
 // Resumo público (sem dados de pessoas) lido pelo script de e-mail
 async function publicaAlerta(){
   try{const e=EST.AUTO_4||{};if(!e.agVence)return;const uso=e.agUso||0,vd=civil(e.agVence),ant=naoUtil(vd)?2:1;
-    await setDoc(doc(db,'alertas','auto4'),{lote:e.agId||'',venceMs:e.agVence,venceTxt:dataHora(e.agVence),venceDia:vd,avisoDia:vd-ant,uso,cap:AG.ciclos,restantes:Math.max(0,AG.ciclos-uso),avisoCiclos:AG.avisoCiclos,atualizadoEm:serverTimestamp()})}catch(err){}
+    await setDoc(doc(db,'alertas','auto4'),{lote:e.agId||'',venceMs:e.agVence,venceTxt:dataHora(e.agVence),venceDia:vd,avisoDia:vd-ant,uso,cap:capAg(e),restantes:Math.max(0,capAg(e)-uso),avisoCiclos:avisoAg(capAg(e)),atualizadoEm:serverTimestamp()})}catch(err){}
 }
 setInterval(async()=>{if(ME&&!VIEW){try{await loadEst();painel();contaAb()}catch(e){}}},60000);
 
-let EMPRESAS=[],LASTOPME=null,CAT=[],EST={},A=AUTOS[0],itens=[],SETORES=[],CATP=[],PAR={},PAB=0,BKPFALTA='',ULT='',VIEW='',IND={per:'MES',de:'',ate:'',auto:'TODAS',rows:[],R:null,ini:0,fim:0},CADS=[],FS='TODOS',MOSTRA='ULT',FB='';
+let IMPCFG={},EMPRESAS=[],LASTOPME=null,CAT=[],EST={},A=AUTOS[0],itens=[],SETORES=[],CATP=[],PAR={},PAB=0,BKPFALTA='',ULT='',VIEW='',IND={per:'MES',de:'',ate:'',auto:'TODAS',rows:[],R:null,ini:0,fim:0},CADS=[],FS='TODOS',MOSTRA='ULT',FB='';
 
 // ===== Entrada do módulo (chamada pela base) =====
 export async function abrir(){
   VIEW='';itens=[];A=AUTOS[0];
   await sincCat();
   try{const st=await getDoc(doc(db,'config','setores'));SETORES=st.exists()?(st.data().lista||[]):[]}catch(e){}
+  try{const si=await getDoc(doc(db,'config','impressao'));IMPCFG=si.exists()?si.data():{}}catch(e){IMPCFG={}}
   try{const se=await getDoc(doc(db,'config','empresas'));EMPRESAS=se.exists()?(se.data().lista||[]):[]}catch(e){}
   LASTOPME=null;
   await loadEst();render();contaAb();

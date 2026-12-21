@@ -23,7 +23,7 @@ const C={ciclos:'termo_ciclos',estado:'termo_estado',itens:'termo_itens',config:
 const XLSXURL='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/xlsx.mjs';
 
 // ---------- Estado da tela ----------
-let M=MAQS[0],VIEW='',EST={},CAT=[],CATP=[],CADS=[],SETORES=[],SETPROPRIO=false,PROGS=[],itens=[],ULT='',FS='TODOS',FB='',PFALHA=0;
+let M=MAQS[0],VIEW='',EST={},CAT=[],CATP=[],CADS=[],SETORES=[],SETPROPRIO=false,PROGS=[],itens=[],ULT='',FS='TODOS',MOSTRA='ULT',FB='',PFALHA=0;
 let IND={per:'MES',de:'',ate:'',maq:'TODAS',rows:[],ini:0,fim:0,R:null,cat:{}};
 
 const n2=()=>!!ME&&ME.perfil!=='OPERADOR';
@@ -402,9 +402,9 @@ async function renderCad(){
   <div class="card"><h2>Itens da termodesinfectora</h2>
    ${np?`<div class="aviso" style="display:block">Há ${np} solicitação(ões) de cadastro aguardando aprovação. Use "Revisar" para conferir o setor e os programas antes de aprovar.</div>`:''}
    ${semP?`<div class="aviso" style="display:block">Há ${semP} item(ns) aprovado(s) sem nenhum programa liberado. Eles não podem ser lançados em ciclo nenhum até você marcar os programas (botão "Editar").</div>`:''}
-   <div class="g"><div><label for="t_fs">Status</label><select id="t_fs"><option value="TODOS">Todos</option>${Object.keys(STATUS).map(k=>`<option value="${k}">${STATUS[k][1]}</option>`).join('')}</select></div>
+   <div class="g"><div><label for="t_fm">Mostrar</label><select id="t_fm"><option value="ULT">Últimos 5 cadastrados</option><option value="TODOS">Todos</option></select></div><div><label for="t_fs">Status</label><select id="t_fs"><option value="TODOS">Todos</option>${Object.keys(STATUS).map(k=>`<option value="${k}">${STATUS[k][1]}</option>`).join('')}</select></div>
    <div><label for="t_fbu">Buscar (código, item, setor ou programa)</label><input id="t_fbu" autocomplete="off"></div></div>
-   <div id="t_delbar" style="margin-top:8px"></div><div class="tw"><table id="t_tcad"></table></div><div id="t_msgc" style="margin-top:8px"></div></div>
+   <div id="t_delbar" style="margin-top:8px"></div><div class="tw"><table id="t_tcad"></table></div><div id="t_mais" style="margin-top:6px"></div><div id="t_msgc" style="margin-top:8px"></div></div>
   <div class="card" id="t_fcad"><h2>Cadastrar item</h2><p style="margin:0 0 8px;color:var(--mut)">Esta lista é só da termodesinfectora (não mexe nos itens das autoclaves). Deixe o código vazio para o sistema dar o próximo número, ou digite o código da etiqueta. Marque em quais programas o item pode ir: na tela do ciclo, o item só é aceito nesses programas.</p>
    <div class="g"><div><label for="t_ic2">Nº / código (vazio = próximo número)</label><input id="t_ic2" placeholder="automático" autocomplete="off"></div><div><label for="t_in2">Descrição</label><input id="t_in2" maxlength="80" autocomplete="off"></div>
    </div>
@@ -418,6 +418,7 @@ async function renderCad(){
   ${adm()?`<div class="card"><h2>Setores</h2><p class="mut" style="margin:0 0 8px">${SETPROPRIO?'Lista de setores da termodesinfectora.':'A termodesinfectora ainda não tem lista própria: abaixo aparecem os setores das autoclaves. Ao adicionar ou remover um setor aqui, a termo passa a ter a sua própria lista (a das autoclaves não muda).'}</p>
    <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="t_sn" placeholder="Ex.: Centro Cirúrgico" style="max-width:260px" maxlength="40"><button class="btn" id="t_adds" type="button">Adicionar setor</button></div><div id="t_slist" style="margin-top:8px"></div><div id="t_msg5"></div></div>`:''}`;
   bindTabs();$('t_fs').value=FS;$('t_fbu').value=FB;tabela();
+  $('t_fm').value=MOSTRA;$('t_fm').onchange=()=>{MOSTRA=$('t_fm').value;tabela()};
   $('t_fs').onchange=()=>{FS=$('t_fs').value;tabela()};$('t_fbu').oninput=()=>{FB=$('t_fbu').value;tabela()};
   $('t_addi').onclick=addCat;$('t_limpa').onclick=limpaForm;$('t_mod').onclick=baixaModelo;$('t_arq').onchange=lePlanilha;
   $('t_nde').oninput=$('t_nate').oninput=()=>{if(($('t_nde').value.trim()||$('t_nate').value.trim())&&!/NUM|AMBOS/.test($('t_iref').value))$('t_iref').value=$('t_iref').value==='TAM'?'AMBOS':'NUM'};
@@ -428,9 +429,13 @@ async function renderCad(){
     if(b.dataset.ac==='del')return apagaItens([c]);
     if(b.dataset.ac==='ok')decidir(c,'APROVADO');else if(b.dataset.ac==='no')decidir(c,'RECUSADO');else editar(c)};
   if($('t_adds')){$('t_adds').onclick=addSetor;listaSetores();$('t_slist').onclick=ev=>{const b=ev.target.closest('button[data-s]');if(b)tiraSetor(b.dataset.s)}}}
+const dtCad=c=>Math.max(tm(c.decididoEm),tm(c.solicitadoEm),tm(c.criadoEm));
 function tabela(){
   const q=FB.trim().toLowerCase();
-  const l=CADS.filter(c=>(FS==='TODOS'||stOf(c)===FS)&&(!q||[c.codigo,c.item,setsOf(c).join(' '),(c.programas||[]).join(' ')].some(v=>String(v||'').toLowerCase().includes(q))));
+  let l=CADS.filter(c=>(FS==='TODOS'||stOf(c)===FS)&&(!q||[c.codigo,c.item,setsOf(c).join(' '),(c.programas||[]).join(' ')].some(v=>String(v||'').toLowerCase().includes(q))));
+  // Sem busca e sem filtro de status: mostra só os 5 últimos cadastrados (a escolha "Todos" mostra tudo)
+  const totF=l.length,cortou=MOSTRA==='ULT'&&!q&&FS==='TODOS'&&totF>5;
+  if(cortou)l=l.slice().sort((x,y)=>dtCad(y)-dtCad(x)).slice(0,5);
   LVIS=l.map(c=>c.codigo);
   $('t_tcad').innerHTML=l.length?'<tr><th><input type="checkbox" id="t_sall" title="Selecionar todos da lista" aria-label="Selecionar todos da lista" style="width:auto;min-height:0;margin:0"></th><th>Código</th><th>Item</th><th>Setor</th><th>Programas liberados</th><th>Status</th><th></th></tr>'+l.map(c=>{
     const st=stOf(c),sd=STATUS[st]||STATUS.PENDENTE,pl=c.programas||[];let o='';
@@ -438,7 +443,7 @@ function tabela(){
     if(c.decididoPor)o+=(o?'<br>':'')+(st==='RECUSADO'?'Recusado':(c.solicitadoPor?'Solicitação aprovada':'Cadastrado'))+' por '+esc(c.decididoPor)+(dtc(c.decididoEm)?' em '+dtc(c.decididoEm):'');
     if(st==='RECUSADO'&&c.motivoRecusa)o+='<br>Motivo: '+esc(c.motivoRecusa);
     const bt=st==='PENDENTE'?`<button class="btn mini" data-ac="ok" data-c="${esc(c.codigo)}">Aprovar</button><button class="btn mini sec" data-ac="no" data-c="${esc(c.codigo)}">Recusar</button><button class="btn mini sec" data-ac="ed" data-c="${esc(c.codigo)}">Revisar</button>`:`<button class="btn mini sec" data-ac="ed" data-c="${esc(c.codigo)}">Editar</button>`;
-    return `<tr><td><input type="checkbox" class="t_sel" data-c="${esc(c.codigo)}" aria-label="Selecionar ${esc(c.item)}" ${SEL.has(c.codigo)?'checked':''} style="width:auto;min-height:0;margin:0"></td><td>${esc(c.codigo)}</td><td>${esc(c.item)}${infoCad(c)?'<span class="sub">'+esc(infoCad(c))+'</span>':''}</td><td>${esc(setsOf(c).join(', '))}</td><td>${pl.length?esc(pl.join(', ')):'<span style="color:var(--er);font-weight:600">nenhum</span>'}${st==='PENDENTE'&&pl.length?'<span class="sub">sugerido na solicitação</span>':''}</td><td><span class="st ${sd[0]}">${sd[1]}</span>${o?`<span class="sub">${o}</span>`:''}</td><td>${bt}<button class="btn mini sec" data-ac="del" data-c="${esc(c.codigo)}" style="color:var(--er);border-color:var(--er)">Apagar</button></td></tr>`}).join(''):'<tr><td>Nenhum item encontrado.</td></tr>';barraSel()}
+    return `<tr><td><input type="checkbox" class="t_sel" data-c="${esc(c.codigo)}" aria-label="Selecionar ${esc(c.item)}" ${SEL.has(c.codigo)?'checked':''} style="width:auto;min-height:0;margin:0"></td><td>${esc(c.codigo)}</td><td>${esc(c.item)}${infoCad(c)?'<span class="sub">'+esc(infoCad(c))+'</span>':''}</td><td>${esc(setsOf(c).join(', '))}</td><td>${pl.length?esc(pl.join(', ')):'<span style="color:var(--er);font-weight:600">nenhum</span>'}${st==='PENDENTE'&&pl.length?'<span class="sub">sugerido na solicitação</span>':''}</td><td><span class="st ${sd[0]}">${sd[1]}</span>${o?`<span class="sub">${o}</span>`:''}</td><td>${bt}<button class="btn mini sec" data-ac="del" data-c="${esc(c.codigo)}" style="color:var(--er);border-color:var(--er)">Apagar</button></td></tr>`}).join(''):'<tr><td>Nenhum item encontrado.</td></tr>';{const mi=$('t_mais');if(mi)mi.innerHTML=cortou?`<span class="mut">Mostrando os 5 últimos cadastrados de ${totF} itens. Para ver todos, escolha <b>Mostrar: Todos</b> ou busque pelo nome.</span> <button class="btn mini sec" type="button" id="t_vtodos">Ver todos</button>`:'';if($('t_vtodos'))$('t_vtodos').onclick=()=>{MOSTRA='TODOS';$('t_fm').value='TODOS';tabela()}};barraSel()}
 function leForm(){return SETORES.length?[...document.querySelectorAll('.tsk:checked')].map(k=>k.value):listaSet(($('t_is2')||{}).value)}
 function setForm(l){
   if(!SETORES.length){if($('t_is2'))$('t_is2').value=l.join('; ');return}

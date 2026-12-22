@@ -492,7 +492,7 @@ function folhaSimples(c,reimp){
    <div class="rod"><span>Form. CME 08</span><span>Reg.: ${esc(reg)}</span></div></div>
    <div class="fita">GRAMPEAR AQUI</div></div>`;
 }
-function imprimir(c,reimp){let f=$('folha');if(!f){f=document.createElement('div');f.id='folha';document.body.appendChild(f)}f.innerHTML=folha(c,reimp);setTimeout(()=>window.print(),200)}
+function imprimir(c,reimp){let f=$('folha');if(!f){f=document.createElement('div');f.id='folha';document.body.appendChild(f)}f.innerHTML=folha(c,reimp);try{if(window.ajustaFolha)window.ajustaFolha(f)}catch(e){}setTimeout(()=>window.print(),200)}
 async function reimprimir(){
   const n=($('rl').value||'').trim();if(!/^\d+$/.test(n))return msg('Informe o número do lote para reimprimir.');
   try{const sn=await getDoc(doc(db,'ciclos',A.id+'_'+n.padStart(6,'0')));

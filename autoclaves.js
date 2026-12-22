@@ -2,6 +2,7 @@
 import {signOut} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {doc,getDoc,getDocs,setDoc,addDoc,collection,runTransaction,serverTimestamp,deleteDoc,query,where,orderBy} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import {$,LOGO,ME,PERFIL,auth,civil,dataHora,db,dtc,esc,lblDia,msg,norm,now,root,setAviso,sp,tm} from './core.js';
+import {TST,cn,bloqTeste,faixaTeste,ligaTeste} from './teste.js';
 
 
 // Prazos em minutos (alterar aqui, no código)
@@ -75,8 +76,8 @@ function leFaixa(t){t=String(t||'').trim();if(!t)return null;const m=t.match(/^(
 const L=(ts,min)=>ts?Math.round((ts.toMillis()+min*6e4-now())/6e4):null;
 const fmt=m=>{const a=Math.abs(m),h=Math.floor(a/60),mm=a%60;return(m<0?'vencido há ':'')+h+'h'+(mm<10?'0':'')+mm};
 
-async function loadEst(){for(const a of AUTOS){const s=await getDoc(doc(db,'estado',a.id));EST[a.id]=s.exists()?s.data():{}}
-  try{const q=await getDocs(query(collection(db,'paradas'),where('status','==','ABERTA')));PAR={};q.docs.forEach(d=>{const x=d.data();PAR[x.autoclave]={id:d.id,...x}})}catch(e){}}
+async function loadEst(){for(const a of AUTOS){const s=await getDoc(doc(db,cn('estado'),a.id));EST[a.id]=s.exists()?s.data():{}}
+  try{const q=await getDocs(query(collection(db,cn('paradas')),where('status','==','ABERTA')));PAR={};q.docs.forEach(d=>{const x=d.data();PAR[x.autoclave]={id:d.id,...x}})}catch(e){}}
 const KC='cmeCat',semTs=x=>Object.fromEntries(Object.entries(x).filter(([k,v])=>!(v&&typeof v.toMillis==='function')));
 async function sincCat(force){
   let ver=0,loc=null;
@@ -91,7 +92,7 @@ const mesChave=ms=>{const d=new Date(civil(ms)*864e5);return d.getUTCFullYear()+
 const mesAntChave=()=>{const d=new Date(civil(now())*864e5);return mesChave(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()-1,1)+3*36e5)};
 async function contaAb(){
   if(!ME||ME.perfil==='OPERADOR'){PAB=0;return}
-  try{PAB=(await getDocs(query(collection(db,'abortos'),where('status','==','PENDENTE')))).docs.length}catch(e){PAB=0}
+  try{PAB=(await getDocs(query(collection(db,cn('abortos')),where('status','==','PENDENTE')))).docs.length}catch(e){PAB=0}
   try{const b=await getDoc(doc(db,'config','backup')),ult=b.exists()?(b.data().mes||''):'',nec=mesAntChave();BKPFALTA=ult<nec?nec.slice(5)+'/'+nec.slice(0,4):''}catch(e){BKPFALTA=''}
   avisoN2();
 }
@@ -254,7 +255,7 @@ async function criaComNumero(d){
     const cr=doc(db,'catalogo',String(n));if((await tx.get(cr)).exists())throw new Error('Esse número acabou de ser usado. Tente de novo.');
     tx.set(sr,{n});tx.set(cr,d)});
   bumpCat();return n}
-async function solicitaItem(){
+async function solicitaItem(){if(bloqTeste())return;
   const x=$('msgNovo'),nm=padNome($('ni_n').value),st=$('ni_s').value.trim();
   if(nm.length<2)return x.textContent='Informe o nome do item.';
   if(!st)return x.textContent='Escolha o setor.';
@@ -265,7 +266,7 @@ async function solicitaItem(){
   try{
     const d={item:nm,setor:st,valor:null,bio:false,lumen:false,ciclos:[],status:'PENDENTE',ativo:false,solicitadoPor:ME.mat,solicitadoEm:serverTimestamp()};
     const n=await criaComNumero(d);const c={codigo:String(n),...d};CATP.push(c);
-    try{await addDoc(collection(db,'auditoria'),{criadoEm:serverTimestamp(),matricula:ME.mat,acao:'SOLICITACAO_ITEM',detalhe:n+' · '+nm})}catch(e){}
+    try{await addDoc(collection(db,cn('auditoria')),{criadoEm:serverTimestamp(),matricula:ME.mat,acao:'SOLICITACAO_ITEM',detalhe:n+' · '+nm})}catch(e){}
     poe(c);const dl=$('cat');if(dl)dl.innerHTML+=`<option value="${esc(nm)}">`;
     msg('Solicitação nº '+n+' enviada ao enfermeiro. O item já está neste ciclo; pode continuar.','o');
   }catch(e){x.textContent='Erro: '+(e.code||e.message)}}
@@ -384,10 +385,10 @@ async function salvar(){
   msg('Salvando…','o');let r;
   try{
     await runTransaction(db,async tx=>{
-      const er=doc(db,'estado',A.id),es=await tx.get(er),cs=await tx.get(doc(db,'colaboradores',p.mat));
+      const er=doc(db,cn('estado'),A.id),es=await tx.get(er),cs=await tx.get(doc(db,'colaboradores',p.mat));
       if(!cs.exists()||cs.data().ativo===false)throw new Error('Matrícula do operador não cadastrada.');
       const e=es.exists()?es.data():{};r=validar(p,e,v);
-      const cr=doc(db,'ciclos',A.id+'_'+String(p.lote).padStart(6,'0'));
+      const cr=doc(db,cn('ciclos'),A.id+'_'+String(p.lote).padStart(6,'0'));
       if((p.retro||ME.perfil==='ADMIN')&&(await tx.get(cr)).exists())throw new Error('O lote '+p.lote+' da '+A.nome+' já está registrado no sistema. Confira o número na folha.');
       const rt=p.retro,tsx=rt?new Date(rt):serverTimestamp(),mais=k=>!rt||!e[k]||rt>e[k].toMillis();
       const n={lote:Math.max(+p.lote,e.lote||0),atualizadoEm:serverTimestamp()};
@@ -404,8 +405,8 @@ async function salvar(){
         registradoPor:ME.mat,pcd:r.pcd||null,pcdId:r.pcd?(e.pcdId||''):'',bio:r.bio?'Sim':'Não',motivoBio:r.bio?p.motivoBio:'',loteBio:r.bio?p.loteBio:'',implantavel:p.imp,agente:v?'':(e.agId||''),
         itens:r.its.map(i=>({item:i.item,setor:i.setor,qtd:+i.qtd,bio:!!i.bio,lumen:!!i.lumen,...(i.pend?{pend:true,cod:String(i.cod||'')}:{}),...(porPeca(i)?{cod:String(i.cod),...(i.pedeRef?{ref:i.ref}:{}),...(i.pedeTam?{tam:i.tam}:{})}:{}),...(i.opme?{opme:{pac:i.opme.pac,emp:i.opme.emp,cir:i.opme.cir}}:{})})),hospital:r.cont?p.hosp:'',total:r.total,liberacao:p.just||'',semPre:!!p.ciente,criadoEm:tsx,...(rt?{retro:true,registradoEm:serverTimestamp()}:{})});
     });
-    for(const[a,d]of r.aud)await addDoc(collection(db,'auditoria'),{criadoEm:serverTimestamp(),autoclave:A.nome,lote:+p.lote,matricula:ME.mat,acao:a,detalhe:d});
-    const sn=await getDoc(doc(db,'ciclos',A.id+'_'+String(p.lote).padStart(6,'0')));
+    for(const[a,d]of r.aud)await addDoc(collection(db,cn('auditoria')),{criadoEm:serverTimestamp(),autoclave:A.nome,lote:+p.lote,matricula:ME.mat,acao:a,detalhe:d});
+    const sn=await getDoc(doc(db,cn('ciclos'),A.id+'_'+String(p.lote).padStart(6,'0')));
     await loadEst();itens=[];LASTOPME=null;render();if(!v)publicaAlerta();
     msg('Ciclo salvo.'+(r.pcd&&r.pcd>=CFG.pcdMax-50?' Atenção: PCD no uso '+r.pcd+' de '+CFG.pcdMax+'.'+(r.pcd>=CFG.pcdMax?' Foi o último reuso: troque o PCD antes da próxima carga.':''):''),'o');
     if(sn.exists())imprimir(sn.data(),false);
@@ -429,10 +430,10 @@ async function trocarPcd(){
   if(u<CFG.pcdMax&&u>0&&!confirm('O PCD atual ainda tem '+(CFG.pcdMax-u)+' reusos. Trocar mesmo assim?'))return;
   try{
     await runTransaction(db,async tx=>{
-      const er=doc(db,'estado',A.id),s0=await tx.get(er),d0=s0.exists()?s0.data():{},antes=d0.pcd||0,dur=d0.pcdTrocaEm&&d0.pcdTrocaEm.toMillis?Math.round((now()-d0.pcdTrocaEm.toMillis())/864e5*10)/10:null;
+      const er=doc(db,cn('estado'),A.id),s0=await tx.get(er),d0=s0.exists()?s0.data():{},antes=d0.pcd||0,dur=d0.pcdTrocaEm&&d0.pcdTrocaEm.toMillis?Math.round((now()-d0.pcdTrocaEm.toMillis())/864e5*10)/10:null;
       tx.set(er,{pcd:n,pcdId:idn,pcdTrocaEm:serverTimestamp(),pcdTrocaPor:ME.mat,atualizadoEm:serverTimestamp()},{merge:true});
-      tx.set(doc(collection(db,'auditoria')),{criadoEm:serverTimestamp(),autoclave:A.nome,matricula:ME.mat,acao:'TROCA_PCD',detalhe:'PCD anterior com '+antes+' reusos; novo PCD: '+idn+' (começa em '+n+' reusos)'});
-      tx.set(doc(collection(db,'trocas')),{tipo:'PCD',autoclave:A.nome,em:serverTimestamp(),por:ME.mat,pcdAnterior:d0.pcdId||'',reusosAnterior:antes,pcdNovo:idn,reusosNovo:n,duracaoDias:dur});
+      tx.set(doc(collection(db,cn('auditoria'))),{criadoEm:serverTimestamp(),autoclave:A.nome,matricula:ME.mat,acao:'TROCA_PCD',detalhe:'PCD anterior com '+antes+' reusos; novo PCD: '+idn+' (começa em '+n+' reusos)'});
+      tx.set(doc(collection(db,cn('trocas'))),{tipo:'PCD',autoclave:A.nome,em:serverTimestamp(),por:ME.mat,pcdAnterior:d0.pcdId||'',reusosAnterior:antes,pcdNovo:idn,reusosNovo:n,duracaoDias:dur});
     });
     await loadEst();render();msg('Novo PCD cadastrado. Próximo reuso: '+(n+1)+'.','o');
   }catch(err){msg('Não foi possível trocar o PCD: '+(err.code||err.message))}
@@ -506,19 +507,19 @@ function folhaSimples(c,reimp){
    <div class="rod"><span>Form. CME 08</span><span>Reg.: ${esc(reg)}</span></div></div>
    <div class="fita">GRAMPEAR AQUI</div></div>`;
 }
-function imprimir(c,reimp){let f=$('folha');if(!f){f=document.createElement('div');f.id='folha';document.body.appendChild(f)}f.innerHTML=folha(c,reimp);try{if(window.ajustaFolha)window.ajustaFolha(f)}catch(e){}setTimeout(()=>window.print(),200)}
+function imprimir(c,reimp){let f=$('folha');if(!f){f=document.createElement('div');f.id='folha';document.body.appendChild(f)}f.innerHTML=folha(c,reimp);f.classList.toggle('tst',TST());try{if(window.ajustaFolha)window.ajustaFolha(f)}catch(e){}setTimeout(()=>window.print(),200)}
 async function reimprimir(){
   const n=($('rl').value||'').trim();if(!/^\d+$/.test(n))return msg('Informe o número do lote para reimprimir.');
-  try{const sn=await getDoc(doc(db,'ciclos',A.id+'_'+n.padStart(6,'0')));
+  try{const sn=await getDoc(doc(db,cn('ciclos'),A.id+'_'+n.padStart(6,'0')));
     if(!sn.exists())return msg('Lote '+n+' não encontrado na '+A.nome+'.');
-    await addDoc(collection(db,'auditoria'),{criadoEm:serverTimestamp(),autoclave:A.nome,lote:+n,matricula:ME.mat,acao:'REIMPRESSAO',detalhe:'Reimpressão do ciclo'});
+    await addDoc(collection(db,cn('auditoria')),{criadoEm:serverTimestamp(),autoclave:A.nome,lote:+n,matricula:ME.mat,acao:'REIMPRESSAO',detalhe:'Reimpressão do ciclo'});
     imprimir(sn.data(),true)}catch(e){msg('Não foi possível reimprimir: '+(e.code||e.message))}
 }
 
 const STATUS={APROVADO:['ok','Aprovado'],PENDENTE:['pe','Pendente'],RECUSADO:['re','Recusado']};
 const stOf=c=>c.status||'APROVADO';
 const CURTO={RAPIDO:'Rápido',SEMLUMEN:'Sem lúmen',COMLUMEN:'Com lúmen',FLEXIVEL:'Flexível'};
-function tabsHtml(){return `<div id="tabs">${AUTOS.map(a=>`<button class="${!VIEW&&a.id===A.id?'on':''}" data-a="${a.id}">${a.nome}<small>${a.tipo==='VAPOR'?'Vapor':'Peróxido de hidrogênio'}</small></button>`).join('')}${ME.perfil!=='OPERADOR'?`<button class="${VIEW==='CAD'?'on':''}" data-a="CAD">Cadastro<small>Itens e aprovações</small></button><button class="${VIEW==='IND'?'on':''}" data-a="IND">Indicadores<small>Painel e Excel</small></button>`:''}</div>`}
+function tabsHtml(){setTimeout(()=>ligaTeste(()=>abrir()),0);return `${faixaTeste()}<div id="tabs">${AUTOS.map(a=>`<button class="${!VIEW&&a.id===A.id?'on':''}" data-a="${a.id}">${a.nome}<small>${a.tipo==='VAPOR'?'Vapor':'Peróxido de hidrogênio'}</small></button>`).join('')}${ME.perfil!=='OPERADOR'?`<button class="${VIEW==='CAD'?'on':''}" data-a="CAD">Cadastro<small>Itens e aprovações</small></button><button class="${VIEW==='IND'?'on':''}" data-a="IND">Indicadores<small>Painel e Excel</small></button>`:''}</div>`}
 function bindTabs(){document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{if(b.dataset.a==='CAD'){VIEW='CAD';return renderCad()}if(b.dataset.a==='IND')return renderInd();VIEW='';A=AUTOS.find(a=>a.id===b.dataset.a);itens=[];render()})}
 function formItem(adm){return `<div class="g"><div><label for="ic">Nº / código (vazio = próximo número)</label><input id="ic" placeholder="automático"></div><div><label for="in">Descrição</label><input id="in"></div><div><label for="is">Setor</label>${SETORES.length?`<select id="is"><option value="">Selecione…</option>${SETORES.map(x=>`<option>${esc(x)}</option>`).join('')}</select>`:`<input id="is">`}</div><div><label for="iv">Valor unitário em R$ (opcional)</label><input id="iv" inputmode="decimal" placeholder="0,00"></div><div><label for="ib">Exige biológico?</label><select id="ib"><option>Não</option><option>Sim</option></select></div><div><label for="il">Tem lúmen?</label><select id="il"><option>Não</option><option>Sim</option></select></div><div><label for="iemb">Embalagem padrão (vai para a etiqueta)</label><select id="iemb">${embOpts('')}</select></div><div><label for="iopme">Material de OPME?</label><select id="iopme"><option>Não</option><option>Sim</option></select></div><div><label for="iref">Ao lançar, o técnico informa</label><select id="iref">${Object.keys(IDENT).map(k=>`<option value="${k}">${IDENT[k]}</option>`).join('')}</select></div><div><label for="nde">Números das peças: de</label><input id="nde" inputmode="numeric" autocomplete="off" placeholder="ex.: 0"></div><div><label for="nate">até</label><input id="nate" inputmode="numeric" autocomplete="off" placeholder="ex.: 20"></div><div><label for="itam">Tamanhos que existem (opcional, separe com ;)</label><input id="itam" maxlength="200" autocomplete="off" placeholder="ex.: 3,0; 3,5; 4,0"></div></div><div style="margin-top:8px"><label for="iobs">Observação (aparece para o técnico ao lançar o item)</label><input id="iobs" maxlength="200" autocomplete="off"></div><div style="margin-top:8px"><label>Ciclos da AUTO 4 em que este item pode ir (você decide; deixe tudo desmarcado se ele não vai na AUTO 4)</label>${CICLOS4.map(c=>`<label style="display:inline-flex;gap:6px;align-items:center;margin:4px 14px 0 0"><input type="checkbox" class="ck4" value="${c[0]}"> ${c[1]}</label>`).join('')}</div><button class="btn" id="addi" style="margin-top:8px">${adm?'Cadastrar item':'Enviar solicitação'}</button><div id="msg2" style="margin-top:8px"></div>`}
 async function renderCad(){
@@ -575,7 +576,7 @@ function editar(cod){
   $('msg2').textContent=stOf(c)==='PENDENTE'?'Revise os dados e clique em "Cadastrar item" para aprovar com os ajustes.':'Altere o que precisar e clique em "Cadastrar item".';
   $('fcad').scrollIntoView({behavior:'smooth'});
 }
-async function addCat(){
+async function addCat(){if(bloqTeste())return;
   const adm=ME.perfil!=='OPERADOR',x=$('msg2'),i=padNome($('in').value),s=$('is').value.trim();if(i)$('in').value=i;let c=$('ic').value.trim();
   if(!i)return x.textContent='Informe a descrição do item.';
   if(!s)return x.textContent='Escolha o setor.';
@@ -588,12 +589,12 @@ async function addCat(){
     const full={...d,status:'APROVADO',ativo:true,decididoPor:ME.mat,decididoEm:serverTimestamp(),motivoRecusa:''};
     if(!c)c=String(await criaComNumero(full));else{await setDoc(doc(db,'catalogo',c),full,{merge:true});bumpCat()}
     {const n={codigo:c,...d},k=CAT.findIndex(y=>y.codigo===c);if(k>=0)CAT[k]=n;else CAT.push(n);CATP=CATP.filter(y=>y.codigo!==c)}
-    await addDoc(collection(db,'auditoria'),{criadoEm:serverTimestamp(),matricula:ME.mat,acao:adm?'CADASTRO_ITEM':'SOLICITACAO_ITEM',detalhe:c+' · '+i});
+    await addDoc(collection(db,cn('auditoria')),{criadoEm:serverTimestamp(),matricula:ME.mat,acao:adm?'CADASTRO_ITEM':'SOLICITACAO_ITEM',detalhe:c+' · '+i});
     const m='Item nº '+c+' cadastrado e aprovado.'+(d.ciclos.length?' Liberado na AUTO 4 para: '+d.ciclos.map(k=>TIPOS.PEROXIDO[k]).join(', ')+'.':' Não liberado para a AUTO 4.');
     await renderCad();$('msg2').textContent=m;
   }catch(e){x.textContent='Erro: '+(e.code||e.message)}
 }
-async function decidir(cod,st){
+async function decidir(cod,st){if(bloqTeste())return;
   if(ME.perfil==='OPERADOR')return;let mot='';
   if(st==='RECUSADO'){const r=prompt('Motivo da recusa (opcional):');if(r===null)return;mot=r.trim()}
   const c=CADS.find(y=>y.codigo===cod);if(!c)return;
@@ -601,7 +602,7 @@ async function decidir(cod,st){
     await setDoc(doc(db,'catalogo',cod),{status:st,ativo:st==='APROVADO',decididoPor:ME.mat,decididoEm:serverTimestamp(),motivoRecusa:mot},{merge:true});bumpCat();
     if(st==='APROVADO'){const n={codigo:cod,item:c.item,setor:c.setor,valor:c.valor,bio:c.bio,lumen:c.lumen,ciclos:c.ciclos,opme:!!c.opme,obs:c.obs||'',pedeRef:!!c.pedeRef,pedeTam:!!c.pedeTam,tamanhos:tamLista(c.tamanhos),numDe:temFaixa(c)?c.numDe:null,numAte:temFaixa(c)?c.numAte:null},k=CAT.findIndex(y=>y.codigo===cod);if(k>=0)CAT[k]=n;else CAT.push(n)}
     CATP=CATP.filter(y=>y.codigo!==cod);
-    await addDoc(collection(db,'auditoria'),{criadoEm:serverTimestamp(),matricula:ME.mat,acao:st==='APROVADO'?'APROVACAO_ITEM':'RECUSA_ITEM',detalhe:cod+' · '+c.item+(mot?' | '+mot:'')});
+    await addDoc(collection(db,cn('auditoria')),{criadoEm:serverTimestamp(),matricula:ME.mat,acao:st==='APROVADO'?'APROVACAO_ITEM':'RECUSA_ITEM',detalhe:cod+' · '+c.item+(mot?' | '+mot:'')});
     await renderCad();$('msgc').textContent=st==='APROVADO'?'Solicitação aprovada.':'Solicitação recusada.';
   }catch(e){$('msgc').textContent='Erro: '+(e.code||e.message)}
 }
@@ -612,7 +613,7 @@ function barraSel(){
   const b=$('a_delbar');if(!b)return;[...SEL].forEach(c=>{if(!CADS.some(y=>y.codigo===c))SEL.delete(c)});
   const all=$('a_sall');if(all)all.checked=LVIS.length>0&&LVIS.every(c=>SEL.has(c));
   b.innerHTML=SEL.size?`<div class="aviso" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0"><span>${SEL.size} item(ns) selecionado(s)</span><button class="btn mini" data-sel="apaga" type="button" style="background:#b3261e">Apagar selecionados</button><button class="btn mini sec" data-sel="limpa" type="button">Limpar seleção</button></div>`:''}
-async function apagaItens(cods){
+async function apagaItens(cods){if(bloqTeste())return;
   if(ME.perfil==='OPERADOR')return;
   const l=cods.map(c=>CADS.find(y=>y.codigo===c)).filter(Boolean),x=$('msgc');if(!l.length)return;
   const nomes=l.slice(0,15).map(c=>'nº '+c.codigo+' · '+c.item).join('\n')+(l.length>15?'\n… e mais '+(l.length-15):'');
@@ -620,7 +621,7 @@ async function apagaItens(cods){
   let ok=0;const er=[];
   for(const[j,c]of l.entries()){x.textContent='Apagando '+(j+1)+' de '+l.length+'…';
     try{await deleteDoc(doc(db,'catalogo',c.codigo));SEL.delete(c.codigo);ok++}catch(e){er.push(c.codigo+' ('+(e.code||e.message)+')')}}
-  try{await addDoc(collection(db,'auditoria'),{criadoEm:serverTimestamp(),matricula:ME.mat,acao:'ITEM_APAGADO',detalhe:l.map(c=>c.codigo+' · '+c.item).join('; ').slice(0,900)})}catch(e){}
+  try{await addDoc(collection(db,cn('auditoria')),{criadoEm:serverTimestamp(),matricula:ME.mat,acao:'ITEM_APAGADO',detalhe:l.map(c=>c.codigo+' · '+c.item).join('; ').slice(0,900)})}catch(e){}
   await bumpCat();try{await sincCat(true)}catch(e){}
   await renderCad();$('msgc').textContent=ok+' item(ns) apagado(s).'+(er.length?' Não consegui apagar: '+er.join(', ')+'.':'')}
 // ===== Exportar o cadastro de itens (Excel) — mesmo formato do modelo de importação + situação =====
@@ -636,7 +637,7 @@ async function exportaCad(){
     X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(rows),'Itens');
     X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet([['Setores'],...SETORES.map(v=>[v]),[],['Embalagens'],...EMBS.map(v=>[v]),[],['Empresas de OPME'],...EMPRESAS.map(v=>[v]),[],['Ciclos da AUTO 4'],...CICLOS4.map(c=>[c[1]])]),'Listas');
     X.writeFile(wb,'Cadastro itens autoclaves '+new Date().toLocaleDateString('pt-BR').replace(/\//g,'-')+'.xlsx');
-    try{await addDoc(collection(db,'auditoria'),{criadoEm:serverTimestamp(),matricula:ME.mat,acao:'EXPORTACAO_CADASTRO',detalhe:l.length+' item(ns)'})}catch(e){}
+    try{await addDoc(collection(db,cn('auditoria')),{criadoEm:serverTimestamp(),matricula:ME.mat,acao:'EXPORTACAO_CADASTRO',detalhe:l.length+' item(ns)'})}catch(e){}
     x.textContent='Cadastro exportado: '+l.length+' item(ns). O arquivo pode ser enviado de volta pelo botão de importar (as colunas extras são ignoradas).';
   }catch(e){x.textContent='Não consegui exportar: '+(e.message||e)}}
 // ===== Cadastro de vários itens por planilha (Excel) =====
@@ -680,14 +681,14 @@ async function lePlanilha(){
     x.innerHTML=esc(t)+(nv+at?`<br><button class="btn" id="a_impok" type="button" style="margin-top:8px">Importar ${nv+at} item(ns)</button>`:'');
     if($('a_impok'))$('a_impok').onclick=importa;
   }catch(e){x.textContent='Não consegui ler o arquivo: '+(e.message||e)}}
-async function importa(){
+async function importa(){if(bloqTeste())return;
   const l=IMP.filter(i=>i.acao!=='PULA'),x=$('a_imp');if(!l.length||!confirm('Importar '+l.length+' item(ns) já aprovados?'))return;
   let ok=0;const er=[];
   for(const[j,i]of l.entries()){x.textContent='Importando '+(j+1)+' de '+l.length+'…';
     const d={item:i.item,setor:i.setor,valor:i.valor,bio:i.bio,lumen:i.lumen,opme:i.opme,ciclos:i.ciclos,obs:i.obs,pedeRef:i.pedeRef,pedeTam:i.pedeTam,tamanhos:i.tamanhos,numDe:i.numDe,numAte:i.numAte,...(i.embCol||!i.cod?{emb:i.emb||''}:{}),status:'APROVADO',ativo:true,decididoPor:ME.mat,decididoEm:serverTimestamp(),motivoRecusa:''};
     try{if(i.cod){await setDoc(doc(db,'catalogo',i.cod),d,{merge:true});bumpCat()}else{const n=await criaComNumero(d);CADS.push({codigo:String(n),...d})}ok++}
     catch(e){er.push('Linha '+i.lin+' ('+i.item+'): '+(e.code||e.message))}}
-  try{await addDoc(collection(db,'auditoria'),{criadoEm:serverTimestamp(),matricula:ME.mat,acao:'IMPORTACAO_ITENS',detalhe:ok+' item(ns) pela planilha'})}catch(e){}
+  try{await addDoc(collection(db,cn('auditoria')),{criadoEm:serverTimestamp(),matricula:ME.mat,acao:'IMPORTACAO_ITENS',detalhe:ok+' item(ns) pela planilha'})}catch(e){}
   IMP=[];await sincCat(true);await renderCad();$('a_imp').textContent='Importados: '+ok+' item(ns).'+(er.length?'\nNão importados:\n'+er.join('\n'):'')}
 
 // ===== Indicadores =====
@@ -775,14 +776,14 @@ async function atualizaInd(){
     if((Date.parse(IND.ate)-Date.parse(IND.de))/864e5>366)return m.textContent='Escolha no máximo 1 ano.'}
   const[ini,fim]=periodo();m.textContent='Carregando…';
   try{
-    const sn=await getDocs(query(collection(db,'ciclos'),where('criadoEm','>=',new Date(ini)),where('criadoEm','<',new Date(fim)),orderBy('criadoEm')));
+    const sn=await getDocs(query(collection(db,cn('ciclos')),where('criadoEm','>=',new Date(ini)),where('criadoEm','<',new Date(fim)),orderBy('criadoEm')));
     {const tds=sn.docs.map(d=>{const x=d.data();return{...x,id:d.id,ms:x.criadoEm&&x.criadoEm.toMillis?x.criadoEm.toMillis():0}});IND.rows=tds.filter(r=>r.executor!=='CONTINGENCIA');IND.cont=tds.filter(r=>r.executor==='CONTINGENCIA')}
     IND.cat={};try{await sincCat();[...CAT,...CATP].forEach(c=>{IND.cat[c.codigo]=c})}catch(e){}
     await loadEst();
     const le=async q=>{try{return(await getDocs(q)).docs.map(d=>({id:d.id,...d.data()}))}catch(e){IND.semPerm=true;return[]}};IND.semPerm=false;
-    IND.ab=await le(query(collection(db,'abortos'),where('cicloEm','>=',new Date(ini)),where('cicloEm','<',new Date(fim)),orderBy('cicloEm')));
-    IND.pa=await le(query(collection(db,'paradas'),where('inicio','>=',new Date(ini-45*864e5)),where('inicio','<',new Date(fim)),orderBy('inicio')));
-    IND.tr=await le(query(collection(db,'trocas'),orderBy('em')));
+    IND.ab=await le(query(collection(db,cn('abortos')),where('cicloEm','>=',new Date(ini)),where('cicloEm','<',new Date(fim)),orderBy('cicloEm')));
+    IND.pa=await le(query(collection(db,cn('paradas')),where('inicio','>=',new Date(ini-45*864e5)),where('inicio','<',new Date(fim)),orderBy('inicio')));
+    IND.tr=await le(query(collection(db,cn('trocas')),orderBy('em')));
   }catch(e){return m.textContent='Não foi possível carregar: '+(e.code||e.message)}
   IND.ini=ini;IND.fim=fim;mostraInd();
 }
@@ -862,30 +863,30 @@ async function salvaLotes(){
   x.textContent='Conferindo…';
   try{
     for(const c of mud)if(c.para<c.de){
-      const q=(await getDocs(query(collection(db,'ciclos'),where('lote','>=',c.para)))).docs.map(d=>d.data()).filter(d=>d.autoclave===c.m.nome);
+      const q=(await getDocs(query(collection(db,cn('ciclos')),where('lote','>=',c.para)))).docs.map(d=>d.data()).filter(d=>d.autoclave===c.m.nome);
       if(q.length){const mx=Math.max(...q.map(d=>+d.lote));return x.textContent=c.nm+': já existem ciclos salvos com lote '+c.para+' ou maior (até o lote '+mx+'). Use um número a partir de '+(mx+1)+'.'}}
     if(!confirm('Mudar a numeração dos lotes?\n\n'+mud.map(c=>c.nm+': próximo lote '+c.de+' → '+c.para).join('\n')))return x.textContent='';
-    for(const c of mud){await setDoc(doc(db,'estado',c.m.id),{lote:c.para-1,atualizadoEm:serverTimestamp()},{merge:true});
-      await (t=>addDoc(collection(db,'auditoria'),{criadoEm:serverTimestamp(),matricula:ME.mat,acao:'AJUSTE_LOTE',detalhe:t}).catch(()=>{}))(c.nm+': próximo lote '+c.de+' → '+c.para)}
+    for(const c of mud){await setDoc(doc(db,cn('estado'),c.m.id),{lote:c.para-1,atualizadoEm:serverTimestamp()},{merge:true});
+      await (t=>addDoc(collection(db,cn('auditoria')),{criadoEm:serverTimestamp(),matricula:ME.mat,acao:'AJUSTE_LOTE',detalhe:t}).catch(()=>{}))(c.nm+': próximo lote '+c.de+' → '+c.para)}
     await loadEst();render();
   }catch(e){x.textContent='Erro: '+(e.code||e.message)}}
-async function salvaVerso(){
+async function salvaVerso(){if(bloqTeste())return;
   const on=$('vbio').checked,x=$('msg8');
   try{await setDoc(doc(db,'config','impressao'),{versoBio:on,por:ME.mat,em:serverTimestamp()},{merge:true});IMPCFG.versoBio=on;
     x.textContent=on?'Ligado: ciclos com biológico saem com a 2ª página.':'Desligado: ciclos com biológico saem só com a 1ª página.';
-    try{await addDoc(collection(db,'auditoria'),{criadoEm:serverTimestamp(),matricula:ME.mat,acao:'VERSO_BIOLOGICO',detalhe:on?'ligado':'desligado'})}catch(e){}}
+    try{await addDoc(collection(db,cn('auditoria')),{criadoEm:serverTimestamp(),matricula:ME.mat,acao:'VERSO_BIOLOGICO',detalhe:on?'ligado':'desligado'})}catch(e){}}
   catch(e){$('vbio').checked=!on;x.textContent='Erro: '+(e.code||e.message)}}
 function listaEmp(){const b=$('elist');if(b)b.innerHTML=EMPRESAS.length?EMPRESAS.map(x=>`<span class="tag" style="background:var(--in);color:var(--tx);margin:0 6px 6px 0">${esc(x)} <button type="button" data-e="${esc(x)}" aria-label="Remover ${esc(x)}" style="background:none;border:0;color:var(--er);cursor:pointer;font-size:18px">×</button></span>`).join(''):'<span class="mut">Nenhuma empresa cadastrada. Enquanto a lista estiver vazia, o técnico digita o nome da empresa.</span>'}
-async function gravaEmp(l,t){try{await setDoc(doc(db,'config','empresas'),{lista:l});EMPRESAS=l;listaEmp();$('msg7').textContent=t;try{await addDoc(collection(db,'auditoria'),{criadoEm:serverTimestamp(),matricula:ME.mat,acao:'EMPRESAS_OPME',detalhe:t})}catch(e){}}catch(e){$('msg7').textContent='Erro: '+(e.code||e.message)}}
-async function addEmp(){const n=padNome($('en').value);if(!n)return $('msg7').textContent='Informe o nome da empresa.';
+async function gravaEmp(l,t){try{await setDoc(doc(db,'config','empresas'),{lista:l});EMPRESAS=l;listaEmp();$('msg7').textContent=t;try{await addDoc(collection(db,cn('auditoria')),{criadoEm:serverTimestamp(),matricula:ME.mat,acao:'EMPRESAS_OPME',detalhe:t})}catch(e){}}catch(e){$('msg7').textContent='Erro: '+(e.code||e.message)}}
+async function addEmp(){if(bloqTeste())return;const n=padNome($('en').value);if(!n)return $('msg7').textContent='Informe o nome da empresa.';
   if(EMPRESAS.some(y=>norm(y)===norm(n)))return $('msg7').textContent='Essa empresa já existe.';$('en').value='';await gravaEmp([...EMPRESAS,n].sort((a,b)=>a.localeCompare(b,'pt-BR')),'Empresa "'+n+'" adicionada.')}
-async function tiraEmp(n){if(!confirm('Remover a empresa "'+n+'" da lista?'))return;await gravaEmp(EMPRESAS.filter(y=>y!==n),'Empresa "'+n+'" removida.')}
+async function tiraEmp(n){if(bloqTeste())return;if(!confirm('Remover a empresa "'+n+'" da lista?'))return;await gravaEmp(EMPRESAS.filter(y=>y!==n),'Empresa "'+n+'" removida.')}
 function listaSetores(){const b=$('slist');if(b)b.innerHTML=SETORES.length?SETORES.map(x=>`<span class="tag" style="background:var(--in);color:var(--tx);margin:0 6px 6px 0">${esc(x)} <button class="x" data-s="${esc(x)}" aria-label="Remover">×</button></span>`).join(''):'<span class="mut">Nenhum setor cadastrado. Enquanto a lista estiver vazia, o setor do item é digitado à mão.</span>'}
-async function addSetor(){const n=padNome($('sn').value),x=$('msg5');if(!n)return x.textContent='Informe o nome do setor.';
+async function addSetor(){if(bloqTeste())return;const n=padNome($('sn').value),x=$('msg5');if(!n)return x.textContent='Informe o nome do setor.';
   if(SETORES.some(y=>y.toLowerCase()===n.toLowerCase()))return x.textContent='Esse setor já existe.';
   const l=[...SETORES,n].sort((a,b)=>a.localeCompare(b,'pt-BR'));
   try{await setDoc(doc(db,'config','setores'),{lista:l});SETORES=l;$('sn').value='';listaSetores();x.textContent='Setor adicionado.'}catch(e){x.textContent='Erro: '+(e.code||e.message)}}
-async function tiraSetor(n){if(!confirm('Remover o setor "'+n+'" da lista? Os itens já cadastrados continuam com esse nome.'))return;
+async function tiraSetor(n){if(bloqTeste())return;if(!confirm('Remover o setor "'+n+'" da lista? Os itens já cadastrados continuam com esse nome.'))return;
   const l=SETORES.filter(y=>y!==n);try{await setDoc(doc(db,'config','setores'),{lista:l});SETORES=l;listaSetores()}catch(e){$('msg5').textContent='Erro: '+(e.code||e.message)}}
 const fmtH=h=>{const m=Math.round(h*60);return Math.floor(m/60)+'h'+String(m%60).padStart(2,'0')};
 const STAB={PENDENTE:['pe','Aguardando revisão'],CONFIRMADO:['ok','Confirmado'],RECUSADO:['re','Recusado']};
@@ -893,12 +894,12 @@ async function sinalizarAborto(){
   const l=$('abl').value.trim(),mo=$('abm').value;if(!/^\d+$/.test(l))return msg('Informe o número do lote.');
   const id=A.id+'_'+String(l).padStart(6,'0');
   try{
-    const cs=await getDoc(doc(db,'ciclos',id));if(!cs.exists())return msg('Lote '+l+' não encontrado na '+A.nome+'.');
-    const as=await getDoc(doc(db,'abortos',id));if(as.exists())return msg('Este ciclo já foi sinalizado ('+((STAB[as.data().status]||[])[1]||'').toLowerCase()+').');
+    const cs=await getDoc(doc(db,cn('ciclos'),id));if(!cs.exists())return msg('Lote '+l+' não encontrado na '+A.nome+'.');
+    const as=await getDoc(doc(db,cn('abortos'),id));if(as.exists())return msg('Este ciclo já foi sinalizado ('+((STAB[as.data().status]||[])[1]||'').toLowerCase()+').');
     if(!confirm('Sinalizar o lote '+l+' da '+A.nome+' como ABORTADO?\n\nMotivo: '+mo+'\nO enfermeiro vai revisar.'))return;
     const c=cs.data();
-    await setDoc(doc(db,'abortos',id),{autoclave:A.nome,lote:+l,cicloId:id,tipo:c.tipo,turno:c.turno||'',cicloEm:c.criadoEm,itens:(c.itens||[]).map(i=>({item:i.item,setor:i.setor||'',qtd:+i.qtd||0})),total:c.total||0,motivo:mo,status:'PENDENTE',sinalizadoPor:ME.mat,sinalizadoEm:serverTimestamp()});
-    await addDoc(collection(db,'auditoria'),{criadoEm:serverTimestamp(),autoclave:A.nome,lote:+l,matricula:ME.mat,acao:'CICLO_ABORTADO_SINALIZADO',detalhe:mo});
+    await setDoc(doc(db,cn('abortos'),id),{autoclave:A.nome,lote:+l,cicloId:id,tipo:c.tipo,turno:c.turno||'',cicloEm:c.criadoEm,itens:(c.itens||[]).map(i=>({item:i.item,setor:i.setor||'',qtd:+i.qtd||0})),total:c.total||0,motivo:mo,status:'PENDENTE',sinalizadoPor:ME.mat,sinalizadoEm:serverTimestamp()});
+    await addDoc(collection(db,cn('auditoria')),{criadoEm:serverTimestamp(),autoclave:A.nome,lote:+l,matricula:ME.mat,acao:'CICLO_ABORTADO_SINALIZADO',detalhe:mo});
     msg('Ciclo sinalizado como abortado. Aguardando a revisão do enfermeiro.','o');
   }catch(err){msg('Não foi possível sinalizar: '+(err.code||err.message))}
 }
@@ -906,16 +907,16 @@ async function iniciaParada(){
   const mo=$('pm').value;if(PAR[A.nome])return msg('Esta autoclave já está registrada como parada.');
   if(!confirm('Registrar a '+A.nome+' como PARADA agora?\n\nMotivo: '+mo))return;
   try{
-    await addDoc(collection(db,'paradas'),{autoclave:A.nome,motivo:mo,inicio:serverTimestamp(),status:'ABERTA',iniciadoPor:ME.mat});
-    await addDoc(collection(db,'auditoria'),{criadoEm:serverTimestamp(),autoclave:A.nome,matricula:ME.mat,acao:'MAQUINA_PARADA',detalhe:mo});
+    await addDoc(collection(db,cn('paradas')),{autoclave:A.nome,motivo:mo,inicio:serverTimestamp(),status:'ABERTA',iniciadoPor:ME.mat});
+    await addDoc(collection(db,cn('auditoria')),{criadoEm:serverTimestamp(),autoclave:A.nome,matricula:ME.mat,acao:'MAQUINA_PARADA',detalhe:mo});
     await loadEst();render();msg('Parada registrada. Use "Máquina liberada" quando ela voltar a operar.','o');
   }catch(err){msg('Não foi possível registrar: '+(err.code||err.message))}
 }
 async function fimParada(){
   const p=PAR[A.nome];if(!p)return;if(!confirm('Registrar que a '+A.nome+' voltou a operar?'))return;
   try{
-    await setDoc(doc(db,'paradas',p.id),{fim:serverTimestamp(),status:'ENCERRADA',encerradoPor:ME.mat},{merge:true});
-    await addDoc(collection(db,'auditoria'),{criadoEm:serverTimestamp(),autoclave:A.nome,matricula:ME.mat,acao:'MAQUINA_LIBERADA',detalhe:p.motivo});
+    await setDoc(doc(db,cn('paradas'),p.id),{fim:serverTimestamp(),status:'ENCERRADA',encerradoPor:ME.mat},{merge:true});
+    await addDoc(collection(db,cn('auditoria')),{criadoEm:serverTimestamp(),autoclave:A.nome,matricula:ME.mat,acao:'MAQUINA_LIBERADA',detalhe:p.motivo});
     await loadEst();render();msg('Máquina liberada.','o');
   }catch(err){msg('Não foi possível registrar: '+(err.code||err.message))}
 }
@@ -923,8 +924,8 @@ async function revisaAb(id,acao){
   if(ME.perfil==='OPERADOR')return;let obs='';
   if(acao==='no'){const r=prompt('Motivo da recusa (opcional):');if(r===null)return;obs=r.trim()}
   try{
-    await setDoc(doc(db,'abortos',id),{status:acao==='ok'?'CONFIRMADO':'RECUSADO',revisadoPor:ME.mat,revisadoEm:serverTimestamp(),obsRevisao:obs},{merge:true});
-    await addDoc(collection(db,'auditoria'),{criadoEm:serverTimestamp(),matricula:ME.mat,acao:acao==='ok'?'ABORTO_CONFIRMADO':'ABORTO_RECUSADO',detalhe:id+(obs?' | '+obs:'')});
+    await setDoc(doc(db,cn('abortos'),id),{status:acao==='ok'?'CONFIRMADO':'RECUSADO',revisadoPor:ME.mat,revisadoEm:serverTimestamp(),obsRevisao:obs},{merge:true});
+    await addDoc(collection(db,cn('auditoria')),{criadoEm:serverTimestamp(),matricula:ME.mat,acao:acao==='ok'?'ABORTO_CONFIRMADO':'ABORTO_RECUSADO',detalhe:id+(obs?' | '+obs:'')});
     await atualizaInd();contaAb();
   }catch(e){$('imsg').textContent='Erro: '+(e.code||e.message)}
 }
@@ -987,8 +988,8 @@ async function trocarAgente(){
   const t=now(),venc=t+AG.dias*864e5;
   try{
     await runTransaction(db,async tx=>{
-      tx.set(doc(db,'estado',A.id),{agId:idn,agIni:t,agVence:venc,agUso:0,agCap:cap,agTrocaPor:ME.mat,atualizadoEm:serverTimestamp()},{merge:true});
-      tx.set(doc(collection(db,'auditoria')),{criadoEm:serverTimestamp(),autoclave:A.nome,matricula:ME.mat,acao:'TROCA_AGENTE',detalhe:'Agente anterior: '+(e.agId||'—')+' com '+fmtN(e.agUso||0)+' ciclos; novo agente: '+idn+' ('+(cap===4?'copo pequeno, 4':'copo grande, 15')+' ciclos; vence em '+dataHora(venc)+')'});
+      tx.set(doc(db,cn('estado'),A.id),{agId:idn,agIni:t,agVence:venc,agUso:0,agCap:cap,agTrocaPor:ME.mat,atualizadoEm:serverTimestamp()},{merge:true});
+      tx.set(doc(collection(db,cn('auditoria'))),{criadoEm:serverTimestamp(),autoclave:A.nome,matricula:ME.mat,acao:'TROCA_AGENTE',detalhe:'Agente anterior: '+(e.agId||'—')+' com '+fmtN(e.agUso||0)+' ciclos; novo agente: '+idn+' ('+(cap===4?'copo pequeno, 4':'copo grande, 15')+' ciclos; vence em '+dataHora(venc)+')'});
     });
     await loadEst();render();publicaAlerta();msg('Troca registrada. Novo agente vence em '+dataHora(venc)+'.','o');
   }catch(err){msg('Não foi possível registrar a troca: '+(err.code||err.message))}
@@ -996,7 +997,7 @@ async function trocarAgente(){
 // Resumo público (sem dados de pessoas) lido pelo script de e-mail
 async function publicaAlerta(){
   try{const e=EST.AUTO_4||{};if(!e.agVence)return;const uso=e.agUso||0,vd=civil(e.agVence),ant=naoUtil(vd)?2:1;
-    await setDoc(doc(db,'alertas','auto4'),{lote:e.agId||'',venceMs:e.agVence,venceTxt:dataHora(e.agVence),venceDia:vd,avisoDia:vd-ant,uso,cap:capAg(e),restantes:Math.max(0,capAg(e)-uso),avisoCiclos:avisoAg(capAg(e)),atualizadoEm:serverTimestamp()})}catch(err){}
+    await setDoc(doc(db,cn('alertas'),'auto4'),{lote:e.agId||'',venceMs:e.agVence,venceTxt:dataHora(e.agVence),venceDia:vd,avisoDia:vd-ant,uso,cap:capAg(e),restantes:Math.max(0,capAg(e)-uso),avisoCiclos:avisoAg(capAg(e)),atualizadoEm:serverTimestamp()})}catch(err){}
 }
 setInterval(async()=>{if(ME&&!VIEW){try{await loadEst();painel();contaAb()}catch(e){}}},60000);
 

@@ -134,7 +134,7 @@ function render(){
    <h3>Programas da termodesinfectora</h3><p class="mut" style="font-size:13px">Um programa por linha, com o nome igual ao da máquina. A ordem aqui é a ordem da lista na tela e na folha impressa. "${esc(PROG_MANUAL)}" já existe e não precisa estar aqui.</p>
    <textarea id="t_pl" rows="6" style="width:100%;font:inherit;padding:8px;border:1.5px solid var(--bd);border-radius:10px;background:var(--in);color:var(--tx)">${esc(PROGS.join('\n'))}</textarea>
    <button class="btn" id="t_ps" type="button" style="margin-top:8px">Salvar programas</button><div id="t_pmsg" style="margin-top:6px"></div>
-   <p class="mut" style="font-size:13px;margin-top:10px">Se mudar o nome de um programa, revise na aba Cadastro os itens liberados para ele. Os setores ficam na aba Cadastro.</p></details>`:''}`;
+   <p class="mut" style="font-size:13px;margin-top:10px">Se mudar o nome de um programa, revise na aba Cadastro os itens liberados para ele. Os setores ficam na aba Cadastro.</p>${lotesHtml()}</details>`:''}`;
   avisoN2();bindTabs();lista();
   $('t_mat').addEventListener('keydown',x=>{if(x.key==='Enter'){x.preventDefault();nomeOp()}});$('t_mat').addEventListener('change',nomeOp);
   $('t_exe').onchange=atualiza;$('t_prog').onchange=atualiza;atualiza();
@@ -146,6 +146,7 @@ function render(){
   $('t_salvar').onclick=salvar;$('t_fbtn').onclick=sinalizaFalha;
   $('t_reimp').onclick=()=>reimprimir($('t_rl').value,$('t_rm').value);
   if($('t_ps'))$('t_ps').onclick=salvaProgs;
+  if($('t_lxs'))$('t_lxs').onclick=salvaLotes;
   $('t_mat').focus()}
 function progOpts(eng){return (eng?[...PROGS,PROG_TESTE]:[...PROGS,PROG_MANUAL]).map(p=>`<option>${esc(p)}</option>`).join('')}
 const modoManual=()=>!!$('t_prog')&&$('t_prog').value===PROG_MANUAL;
@@ -335,6 +336,28 @@ async function salvaProgs(){
     $('t_pl').value=l.join('\n');const s=$('t_prog');if(s)atualiza()}
   catch(e){x.textContent='Erro: '+erro(e)}}
 
+// ---------- Numeração dos lotes (administrador): continuar a numeração que a máquina já tinha ----------
+function lotesHtml(){
+  return `<h3>Numeração dos lotes</h3><p class="mut" style="font-size:13px;margin:0 0 6px">Use para continuar a numeração que as máquinas já tinham. Informe o número do <b>próximo</b> lote de cada uma; o sistema segue a partir dele.</p>
+   <div class="g">${LOCAIS.map(m=>`<div><label for="t_lx_${m.id}">${(m.id===MANUAL.id?'Limpeza manual':m.nome)} · próximo lote</label><input id="t_lx_${m.id}" inputmode="numeric" autocomplete="off" value="${(+(EST[m.id]||{}).lote||0)+1}"></div>`).join('')}</div>
+   <button class="btn" id="t_lxs" type="button" style="margin-top:8px">Salvar numeração</button><div id="t_lxm" style="margin-top:6px"></div>`}
+async function salvaLotes(){
+  const x=$('t_lxm'),mud=[];
+  for(const m of LOCAIS){
+    const t=($('t_lx_'+m.id).value||'').trim(),cur=(+(EST[m.id]||{}).lote||0)+1,nm=(m.id===MANUAL.id?'Limpeza manual':m.nome);
+    if(!/^\d{1,7}$/.test(t)||+t<1)return x.textContent=nm+': digite um número inteiro (ex.: 2350).';
+    if(+t!==cur)mud.push({m,nm,de:cur,para:+t})}
+  if(!mud.length)return x.textContent='Nada mudou.';
+  x.textContent='Conferindo…';
+  try{
+    for(const c of mud)if(c.para<c.de){
+      const q=(await getDocs(query(collection(db,C.ciclos),where('lote','>=',c.para)))).docs.map(d=>d.data()).filter(d=>d.maqId===c.m.id);
+      if(q.length){const mx=Math.max(...q.map(d=>+d.lote));return x.textContent=c.nm+': já existem ciclos salvos com lote '+c.para+' ou maior (até o lote '+mx+'). Use um número a partir de '+(mx+1)+'.'}}
+    if(!confirm('Mudar a numeração dos lotes?\n\n'+mud.map(c=>c.nm+': próximo lote '+c.de+' → '+c.para).join('\n')))return x.textContent='';
+    for(const c of mud){await setDoc(doc(db,C.estado,c.m.id),{lote:c.para-1,atualizadoEm:serverTimestamp()},{merge:true});
+      await (t=>aud('AJUSTE_LOTE',t))(c.nm+': próximo lote '+c.de+' → '+c.para)}
+    await loadEst();render();
+  }catch(e){x.textContent='Erro: '+(e.code||e.message)}}
 // ---------- Folha impressa (mesmo modelo das autoclaves) ----------
 const cb=(on,t)=>`<span class="op"><span class="cb">${on?'☒':'☐'}</span> ${esc(t)}</span>`;
 function folha(c,reimp){

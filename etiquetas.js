@@ -7,9 +7,10 @@
 // Sem internet ou com a cota do dia esgotada, a etiqueta sai do mesmo jeito e o registro sobe depois.
 import {doc,getDoc,getDocs,setDoc,addDoc,updateDoc,collection,runTransaction,serverTimestamp,query,where,orderBy,limit} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import {$,ME,civil,dataHora,db,esc,norm,now,root} from './core.js';
+import {TST,cn,bloqTeste,faixaTeste,ligaTeste} from './teste.js';
 
 // ---------- Ajustes fixos (altere aqui, no código) ----------
-const C={emit:'etq_emitidas',cont:'etq_contador',cfg:'etq_config',acido:'etq_acido'};
+const C={get emit(){return cn('etq_emitidas')},get cont(){return cn('etq_contador')},cfg:'etq_config',get acido(){return cn('etq_acido')}};
 const AUTOS=[{id:'AUTO_1',nome:'AUTO 1',met:'Vapor'},{id:'AUTO_2',nome:'AUTO 2',met:'Vapor'},{id:'AUTO_3',nome:'AUTO 3',met:'Vapor'},{id:'AUTO_4',nome:'AUTO 4',met:'Peróxido de hidrogênio'}];
 const TERMOS=[{id:'TERMO_01',nome:'Termo 01'},{id:'TERMO_02',nome:'Termo 02'},{id:'MANUAL',nome:'Limpeza manual'}];
 const TAMS=['100 × 60','100 × 50','100 × 40','80 × 50','70 × 30','60 × 40','50 × 30','50 × 25','40 × 25','33 × 22'];
@@ -114,8 +115,8 @@ function achaItem(v){
   return[]}
 
 // ---------- Lotes ----------
-async function loadEst(){await Promise.all(AUTOS.map(async a=>{try{const s=await getDoc(doc(db,'estado',a.id));EST[a.id]=s.exists()?s.data():{}}catch(e){EST[a.id]=EST[a.id]||{}}}))}
-async function loadTermo(){TEST={};await Promise.all(TERMOS.map(async m=>{try{const s=await getDoc(doc(db,'termo_estado',m.id));TEST[m.id]=s.exists()?s.data():{}}catch(e){TEST[m.id]={}}}))}
+async function loadEst(){await Promise.all(AUTOS.map(async a=>{try{const s=await getDoc(doc(db,cn('estado'),a.id));EST[a.id]=s.exists()?s.data():{}}catch(e){EST[a.id]=EST[a.id]||{}}}))}
+async function loadTermo(){TEST={};await Promise.all(TERMOS.map(async m=>{try{const s=await getDoc(doc(db,cn('termo_estado'),m.id));TEST[m.id]=s.exists()?s.data():{}}catch(e){TEST[m.id]={}}}))}
 // O lote da etiqueta é o PRÓXIMO ciclo da autoclave (a etiqueta sai antes do ciclo).
 // Fica guardado no aparelho para as várias caixas da mesma carga; se o ciclo já foi salvo, avança sozinho.
 const KL='etqLote';
@@ -168,7 +169,7 @@ function linhas(rows,x,y,w,yMax,s,mx){
   rows.forEach((r,i)=>{const yy=y+rh*(i+0.82),big=r[2];o+=T(x,yy,r[0],fl,400,lw-1);o+=T(x+lw,yy,r[1],big?fv*1.12:fv,big?800:700,w-lw)});return o}
 function lblCME(r,sz){
   const x0=sz.mgX,y0=sz.mgY,w=sz.W-2*sz.mgX,h=sz.H-2*sz.mgY,s=Math.min(w/94,h/58);let o='';
-  const hy=y0+3.9*s;o+=T(x0,hy,CFG.head,3.3*s,700,w*0.6);o+=T(x0+w,hy,r.code||'PRÉVIA',3.3*s,700,w*0.38,'end',MONO);
+  const hy=y0+3.9*s;o+=T(x0,hy,TST()?'TESTE · NÃO USAR':CFG.head,3.3*s,700,w*0.6);o+=T(x0+w,hy,r.code||'PRÉVIA',3.3*s,700,w*0.38,'end',MONO);
   o+=`<rect x="${f2(x0)}" y="${f2(hy+1.1*s)}" width="${f2(w)}" height="${f2(.5*s)}"/>`;
   const top=hy+2.4*s,qs=CFG.qr?Math.min(h*0.5,w*0.3):0,tw=w-(qs?qs+2*s:0);
   if(qs){o+=qrSvg(qrTexto(r),x0+w-qs,top,qs);o+=T(x0+w-qs/2,top+qs+2.6*s,'Consulta',2.2*s,400,qs,'middle')}
@@ -184,7 +185,7 @@ function lblCME(r,sz){
 function lblDES(r,sz){
   const x0=sz.mgX,y0=sz.mgY,w=sz.W-2*sz.mgX,h=sz.H-2*sz.mgY,s=Math.min(w/74,h/44),ter=r.tipo==='TER';let o='';
   const hy=y0+3.9*s,pn=ter?'TERMODESINFECÇÃO':'DESINFECÇÃO';
-  o+=T(x0+w,hy,pn,3.3*s,800,w*0.62,'end');o+=T(x0,hy,(CFG.head.split('·')[0]||'CME').trim(),3.3*s,700,w*0.34);
+  o+=T(x0+w,hy,pn,3.3*s,800,w*0.62,'end');o+=T(x0,hy,TST()?'TESTE · NÃO USAR':(CFG.head.split('·')[0]||'CME').trim(),3.3*s,700,w*0.34);
   o+=`<rect x="${f2(x0)}" y="${f2(hy+1.1*s)}" width="${f2(w)}" height="${f2(.5*s)}"/>`;
   const top=hy+2.6*s,mfs=4.4*s,ml=quebra(r.met||'— método —',mfs,w,2);let y=top+mfs*0.95;
   ml.forEach((l,i)=>{o+=T(x0,y+i*mfs*1.08,l,mfs,800,w)});y+=(ml.length-1)*mfs*1.08+1.4*s;
@@ -261,10 +262,10 @@ const avisoFila=()=>{const n=fila().length;return n?`<div class="etq-wr" id="fil
 function ligaFila(){const b=$('filaBtn');if(b)b.onclick=async()=>{await enviaFila(true);ligaFila()}}
 
 // ---------- Tela ----------
-function tabs(){
+function tabs(){setTimeout(()=>ligaTeste(()=>abrir()),0);
   const t=[['EMITIR','Preparo','Etiqueta da autoclave'],['DESINF','Desinfecção','Desinfecção e termodesinfecção'],['HIST','Histórico','Consultar e reimprimir']];
   if(n2())t.push(['AJUSTES','Ajustes','Tamanho, validade e uso do plano']);
-  return `<div id="tabs">${t.map(([k,a,b])=>`<button type="button" data-v="${k}" class="${VIEW===k?'on':''}">${a}<small>${b}</small></button>`).join('')}</div>${avisoAcido()}${avisoEmb()}${avisoFila()}`}
+  return `${faixaTeste()}<div id="tabs">${t.map(([k,a,b])=>`<button type="button" data-v="${k}" class="${VIEW===k?'on':''}">${a}<small>${b}</small></button>`).join('')}</div>${avisoAcido()}${avisoEmb()}${avisoFila()}`}
 function render(){
   root.innerHTML=tabs()+'<div id="etqBody"></div>';
   document.querySelectorAll('#tabs button[data-v]').forEach(b=>b.onclick=()=>{VIEW=b.dataset.v;render()});
@@ -277,7 +278,7 @@ function render(){
 const REQ={bd:24*60,val:24*60,vaz:24*60,quente:150,pcd:500,agCiclos:15};
 let PARQ={};
 const tms=t=>t==null?null:t.toMillis?t.toMillis():typeof t==='number'?t:t.seconds?t.seconds*1e3:null;
-async function loadPar(){try{const q=await getDocs(query(collection(db,'paradas'),where('status','==','ABERTA')));PARQ={};q.docs.forEach(d=>{const x=d.data();PARQ[x.autoclave]=x})}catch(e){}}
+async function loadPar(){try{const q=await getDocs(query(collection(db,cn('paradas')),where('status','==','ABERTA')));PARQ={};q.docs.forEach(d=>{const x=d.data();PARQ[x.autoclave]=x})}catch(e){}}
 function condMaq(id){
   const a=AUTOS.find(x=>x.id===id)||AUTOS[0],e=EST[a.id]||{},v=a.met==='Vapor',it=[];
   const ck=(nome,t,min,msg)=>{const ms=tms(t),r=ms==null?null:ms+min*6e4-now();it.push({nome,ok:r!=null&&r>0,txt:r==null?'não realizado':r>0?'restam '+fHM(r):'vencido',msg})};
@@ -602,7 +603,7 @@ async function confereCiclos(){
   const ks=[...new Set(HIST.filter(r=>r.tipo==='CME'&&r.autoId&&r.lote&&CIC[r.autoId+'_'+r.lote]===undefined).map(r=>r.autoId+'_'+r.lote))];
   if(!ks.length){desenhaHist();return say('Nada novo para conferir neste dia.','o')}
   say(`Conferindo ${ks.length} lote(s)…`,'o');
-  await Promise.all(ks.map(async k=>{const[a,b,l]=k.split('_');try{const s=await getDoc(doc(db,'ciclos',a+'_'+b+'_'+String(l).padStart(6,'0')));CIC[k]=s.exists()}catch(e){}}));
+  await Promise.all(ks.map(async k=>{const[a,b,l]=k.split('_');try{const s=await getDoc(doc(db,cn('ciclos'),a+'_'+b+'_'+String(l).padStart(6,'0')));CIC[k]=s.exists()}catch(e){}}));
   desenhaHist();const sem=ks.filter(k=>CIC[k]===false).length;
   say(sem?`${sem} lote(s) com etiqueta ainda sem ciclo salvo. Pode ser uma carga que ainda está na autoclave.`:'Todos os lotes conferidos têm ciclo salvo.',sem?'e':'o')}
 function csv(){
@@ -651,7 +652,7 @@ function vAjustes(){
   const liga=(sel,w,h)=>$(sel).onchange=()=>{const v=$(sel).value;if(v){const[a,b]=v.split('×').map(s=>s.trim());$(w).value=a;$(h).value=b}else{$(w).value='';$(h).value=''}};
   liga('a_lp','a_lw','a_lh');liga('a_dlp','a_dw','a_dh');
   $('a_salvar').onclick=salvaAjustes;$('a_uso').onclick=uso}
-async function salvaAjustes(){
+async function salvaAjustes(){if(bloqTeste())return;
   const g=i=>$(i).value.trim(),nn=(i,min,max,opt)=>{const v=g(i);if(v===''&&opt)return'';const x=num(v);if(isNaN(x)||x<min||x>max)throw new Error('Confira o campo "'+(document.querySelector(`label[for="${i}"]`)||{}).textContent+'"');return x};
   try{
     const emb=lines(g('a_emb')).map(l=>{const[a,b]=l.split(/[;|]/);const dd=Math.round(num(b));if(!a||!a.trim()||isNaN(dd)||dd<0||dd>3650)throw new Error('Embalagem inválida: "'+l+'". Use: nome ; dias');return{nome:a.trim().slice(0,40),dias:dd}});

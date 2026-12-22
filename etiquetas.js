@@ -27,7 +27,7 @@ const DEF={
 const LIBS={qr:'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js',bar:'https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js'};
 
 // ---------- Estado da tela ----------
-let VIEW='EMITIR',CFG=clone(DEF),PREF={},CAT=[],CATP=[],EST={},TEST=null,SEL=null,ULT=null,DULT=null,HIST=[],HDIA='',CIC={},TIMER=0,ACIDO=null,ACTIMER=0;
+let VIEW='EMITIR',CFG=clone(DEF),PREF={},CAT=[],CATP=[],EST={},TEST=null,SEL=null,ULT=null,DULT=null,HIST=[],HDIA='',CIC={},TIMER=0,ACIDO=null,ACTIMER=0,EMBP=[],EMBVER=false;
 const NOMES={};
 
 function clone(o){return JSON.parse(JSON.stringify(o))}
@@ -262,11 +262,11 @@ function ligaFila(){const b=$('filaBtn');if(b)b.onclick=async()=>{await enviaFil
 function tabs(){
   const t=[['EMITIR','Preparo','Etiqueta da autoclave'],['DESINF','Desinfecção','Desinfecção e termodesinfecção'],['HIST','Histórico','Consultar e reimprimir']];
   if(n2())t.push(['AJUSTES','Ajustes','Tamanho, validade e uso do plano']);
-  return `<div id="tabs">${t.map(([k,a,b])=>`<button type="button" data-v="${k}" class="${VIEW===k?'on':''}">${a}<small>${b}</small></button>`).join('')}</div>${avisoAcido()}${avisoFila()}`}
+  return `<div id="tabs">${t.map(([k,a,b])=>`<button type="button" data-v="${k}" class="${VIEW===k?'on':''}">${a}<small>${b}</small></button>`).join('')}</div>${avisoAcido()}${avisoEmb()}${avisoFila()}`}
 function render(){
   root.innerHTML=tabs()+'<div id="etqBody"></div>';
   document.querySelectorAll('#tabs button[data-v]').forEach(b=>b.onclick=()=>{VIEW=b.dataset.v;render()});
-  ligaFila();
+  ligaFila();ligaEmb();
   ({EMITIR:vEmitir,DESINF:vDesinf,HIST:vHist,AJUSTES:vAjustes}[VIEW]||vEmitir)();
 }
 
@@ -293,11 +293,32 @@ function condHtml(id){const it=condMaq(id),b=it.filter(x=>!x.ok),a=(AUTOS.find(x
    (b.length?`<div class="etq-wr" style="margin-top:8px;background:#b3261e;color:#fff;border-color:#b3261e;font-weight:700">${esc(a)} BLOQUEADA para etiquetas: ${esc(b.map(x=>x.msg).join('; '))}. Depois de lançar, a etiqueta é liberada.</div>`:'')}
 function mostraCond(){const x=$('e_cond');if(x)x.innerHTML=condHtml($('e_auto')?$('e_auto').value:AUTO)}
 
+// ---------- Embalagem padrão do item (cadastro do módulo Autoclaves) e troca com justificativa ----------
+const embPad=()=>SEL&&SEL.emb&&CFG.emb.some(x=>x.nome===SEL.emb)?SEL.emb:'';
+function mostraEmb(){const b=$('e_embbox');if(!b)return;const pd=embPad(),v=$('e_emb').value;
+  if(!SEL){b.style.display='none';return}b.style.display='';
+  const troca=pd&&v&&v!==pd;$('e_embjw').style.display=troca?'':'none';
+  $('e_embinfo').innerHTML=pd?(troca?`<span style="color:var(--er);font-weight:700">Embalagem padrão deste item: ${esc(pd)}. Você escolheu ${esc(v)}: justifique a troca.</span>`:`Embalagem padrão deste item: <b>${esc(pd)}</b>.`):'Embalagem deste item ainda não padronizada no cadastro: escolha a embalagem usada.'}
+async function loadEmbPend(){if(!n2()){EMBP=[];return}try{const q=await getDocs(query(collection(db,C.emit),where('embPend','==',true)));EMBP=q.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.emMs||0)-(a.emMs||0))}catch(e){EMBP=[]}}
+function avisoEmb(){if(!n2()||!EMBP.length)return'<div id="embAv" style="display:none"></div>';
+  return `<div class="etq-wr" id="embAv"><b>${EMBP.length} troca(s) de embalagem aguardando a ciência do enfermeiro.</b> <button class="btn sec mini" type="button" id="embVer">${EMBVER?'Fechar':'Ver e dar ciência'}</button>
+   ${EMBVER?`<div class="tw" style="margin-top:8px"><table class="etq-actab"><tr><td><b>Data</b></td><td><b>Material</b></td><td><b>Padrão → usada</b></td><td><b>Justificativa</b></td><td><b>Técnico</b></td><td></td></tr>${EMBP.map(r=>`<tr><td>${esc(fDT(r.emMs))}</td><td>${esc(r.item)}${r.cod?' <span class="etq-note">nº '+esc(r.cod)+'</span>':''}<div class="etq-note">${esc((r.codes||[r.id])[0])}${r.auto?' · '+esc(r.auto)+' lote '+esc(r.lote):''}</div></td><td>${esc(r.embTroca.de)} → <b>${esc(r.embTroca.para)}</b></td><td>${esc(r.embTroca.just)}</td><td>${esc(r.embTroca.tec||r.resp||'')}</td><td><button class="btn mini" type="button" data-emb="${esc(r.id)}">Ciente</button></td></tr>`).join('')}</table></div>
+   <button class="btn sec mini" type="button" id="embTodas" style="margin-top:6px">Ciente de todas</button>`:''}</div>`}
+function ligaEmb(){const v=$('embVer');if(!v)return;v.onclick=()=>{EMBVER=!EMBVER;atualizaEmbAv()};
+  document.querySelectorAll('#embAv button[data-emb]').forEach(b=>b.onclick=()=>cienteEmb([b.dataset.emb]));
+  const t=$('embTodas');if(t)t.onclick=()=>{if(confirm('Dar ciência de '+EMBP.length+' troca(s) de embalagem?'))cienteEmb(EMBP.map(r=>r.id))}}
+function atualizaEmbAv(){const a=$('embAv');if(a){a.outerHTML=avisoEmb();ligaEmb()}}
+async function cienteEmb(ids){let er='';
+  for(const id of ids){try{await updateDoc(doc(db,C.emit,id),{embPend:false,embCiente:{mat:ME.mat,nome:ME.nome},embCienteEm:serverTimestamp()});EMBP=EMBP.filter(r=>r.id!==id)}catch(e){er=e.code==='permission-denied'?'sem permissão (publique as regras novas do Firebase).':(e.code||e.message)}}
+  if(!EMBP.length)EMBVER=false;atualizaEmbAv();say(er?'Não foi possível registrar a ciência: '+er:'Ciência registrada.',er?'e':'o')}
+
 // ===== Preparo (autoclave) =====
 function formCME(){
   const a=AUTOS.find(x=>x.id===$('e_auto').value)||AUTOS[0],est=$('e_dt').value?new Date($('e_dt').value).getTime():now();
   const e=CFG.emb.find(x=>x.nome===$('e_emb').value),val=CFG.useVal&&e?est+(+e.dias||0)*864e5:null;
-  return{item:SEL?SEL.item:'',cod:SEL?String(SEL.codigo):'',setor:SEL?(SEL.setor||''):'',pecas:Math.max(0,Math.floor(+$('e_pec').value||0)),emb:$('e_emb').value,
+  const pad=embPad(),troca=!!(pad&&$('e_emb').value&&$('e_emb').value!==pad);
+  return{...(pad?{embPad:pad}:{}),...(troca?{embTroca:{de:pad,para:$('e_emb').value,just:($('e_embj').value||'').trim().replace(/\s+/g,' ').slice(0,200),tec:$('e_nome').dataset.nome||'',mat:$('e_mat').value.trim()},embPend:true}:{}),
+    item:SEL?SEL.item:'',cod:SEL?String(SEL.codigo):'',setor:SEL?(SEL.setor||''):'',pecas:Math.max(0,Math.floor(+$('e_pec').value||0)),emb:$('e_emb').value,
     autoId:a.id,auto:a.nome,met:a.met,lote:Math.max(0,Math.floor(+$('e_lote').value||0)),est,val,dias:e?+e.dias:0,resp:$('e_nome').dataset.nome||'',respMat:$('e_mat').value.trim()}}
 function vEmitir(){
   const pool=[...CAT,...CATP];
@@ -311,7 +332,7 @@ function vEmitir(){
      <div><label for="e_pec">Peças</label><input id="e_pec" type="number" min="0" inputmode="numeric" placeholder="Opcional"></div>
      <div><label for="e_emb">Embalagem</label><select id="e_emb"><option value="">— escolha a embalagem —</option>${CFG.emb.map(x=>`<option value="${esc(x.nome)}">${esc(x.nome)} · ${+x.dias} dias</option>`).join('')}</select></div>
      <div><label for="e_qtd">Etiquetas</label><input id="e_qtd" type="number" min="1" max="20" value="1" inputmode="numeric"></div>
-    </div><div id="e_vbox" class="etq-vbox"></div><p class="etq-note">Caixa ou kit: normalmente 1 etiqueta. Avulso: até 20 de uma vez, cada uma com código próprio.</p></div>
+    </div><div id="e_embbox" style="display:none;margin-top:8px"><div id="e_embinfo" class="etq-note" style="margin:0 0 4px"></div><div id="e_embjw" style="display:none"><label for="e_embj">Justificativa da troca de embalagem (vai para o enfermeiro)</label><input id="e_embj" maxlength="200" autocomplete="off" placeholder="Ex.: falta de contêiner, caixa danificada"></div></div><div id="e_vbox" class="etq-vbox"></div><p class="etq-note">Caixa ou kit: normalmente 1 etiqueta. Avulso: até 20 de uma vez, cada uma com código próprio.</p></div>
    <div class="card"><h2>2 · Esterilização</h2><div class="g">
      <div><label for="e_auto">Autoclave</label><select id="e_auto">${AUTOS.map(a=>`<option value="${a.id}" ${a.id===AUTO?'selected':''}>${a.nome} · ${a.met}</option>`).join('')}</select></div>
      <div><label for="e_lote">Lote da carga</label><div class="etq-row"><button class="btn sec" type="button" id="e_lm" aria-label="Lote anterior">−</button><input id="e_lote" class="etq-big" inputmode="numeric"><button class="btn sec" type="button" id="e_lp" aria-label="Próximo lote">+1</button></div></div>
@@ -333,7 +354,7 @@ function vEmitir(){
   $('e_lp').onclick=()=>{$('e_lote').value=(+$('e_lote').value||0)+1;guardaLote(AUTO,$('e_lote').value);notaLote();prev()};
   $('e_lm').onclick=()=>{const v=Math.max(1,(+$('e_lote').value||1)-1);$('e_lote').value=v;guardaLote(AUTO,v);notaLote();prev()};
   $('e_lote').oninput=()=>{guardaLote(AUTO,$('e_lote').value);notaLote();prev()};
-  ['e_pec','e_emb','e_qtd','e_dt'].forEach(i=>$(i).addEventListener('input',prev));
+  ['e_pec','e_emb','e_qtd','e_dt'].forEach(i=>$(i).addEventListener('input',prev));$('e_emb').addEventListener('change',prev);
   $('e_mat').addEventListener('change',async()=>{const m=$('e_mat').value.trim(),n=await nomeDe(m),x=$('e_nome');x.dataset.nome=n;x.textContent=n||'Matrícula não cadastrada';x.style.color=n?'':'var(--er)';prev()});
   $('e_mat').addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();$('e_mat').dispatchEvent(new Event('change'));sc.focus()}});
   $('e_emit').onclick=emiteCME;
@@ -348,14 +369,14 @@ function notaLote(){const p=(+(EST[AUTO]||{}).lote||0)+1,v=+$('e_lote').value||0
   const b=$('e_emit');if(b)b.textContent=`Emitir e imprimir · ${a} · lote ${v||'—'}`}
 function escolhe(v){
   const r=achaItem(v),sg=$('e_sug');sg.innerHTML='';
-  if(r.length===1){SEL=r[0];$('e_scan').value='';const p=PREF[SEL.codigo]||{};$('e_pec').value=p.pecas||'';$('e_emb').value=p.emb&&CFG.emb.some(x=>x.nome===p.emb)?p.emb:'';$('e_qtd').value=1;mostraSel();prev();$('e_emit').focus();return}
+  if(r.length===1){SEL=r[0];$('e_scan').value='';const p=PREF[SEL.codigo]||{};$('e_pec').value=p.pecas||'';const pd=embPad();$('e_emb').value=pd?pd:(p.emb&&CFG.emb.some(x=>x.nome===p.emb)?p.emb:'');$('e_embj').value='';$('e_qtd').value=1;mostraSel();prev();$('e_emit').focus();return}
   if(r.length>1){sg.innerHTML='<div class="etq-note" style="margin-bottom:4px">Vários itens encontrados. Toque no correto:</div>'+r.map(c=>`<button type="button" class="btn sec mini" data-cod="${esc(c.codigo)}">${esc(c.codigo)} · ${esc(c.item)}</button>`).join('');
     sg.querySelectorAll('button[data-cod]').forEach(b=>b.onclick=()=>escolhe(b.dataset.cod));return}
   say('Item não encontrado. Se ele ainda não existe, peça o cadastro no módulo Autoclaves (o número sai na hora) e volte aqui.')}
 function mostraSel(){const x=$('e_sel');if(!x)return;
   x.innerHTML=SEL?`<div class="etq-sel">${esc(SEL.item)}<small>Nº ${esc(SEL.codigo)}${SEL.setor?' · '+esc(SEL.setor):''}${SEL.status==='PENDENTE'?' · aguardando aprovação do enfermeiro':''}${SEL.obs?' · Obs.: '+esc(SEL.obs):''}</small></div>`:'';
   const f=$('e_fixa');if(f)f.style.display=SEL?'':'none'}
-function prev(){const p=$('e_prev');if(!p)return;const r=formCME(),sz=tam('cme');p.innerHTML=moldura(lblCME(r,sz),sz,true);
+function prev(){const p=$('e_prev');if(!p)return;mostraEmb();const r=formCME(),sz=tam('cme');p.innerHTML=moldura(lblCME(r,sz),sz,true);
   $('e_sz').textContent=`${String(sz.W).replace('.',',')} × ${String(sz.H).replace('.',',')} mm · preto e branco, para impressora térmica`;
   $('e_val').textContent='';const vb=$('e_vbox');if(vb)vb.innerHTML=r.val?`<span>Processo: <b>${esc(fDT(r.est))}</b></span><span>Validade: <b>${esc(fD(r.val))}</b> (${r.dias} dias · ${esc(r.emb)})</span>`:'<span style="color:var(--er)">Escolha a embalagem: a validade é calculada sozinha.</span>'}
 function mostraUlt(){const x=$('e_ult');if(!x)return;if(!ULT){x.innerHTML='';return}
@@ -368,6 +389,7 @@ async function emiteCME(){
   if(!r.lote){say('Informe o lote da carga.');$('e_lote').focus();return}
   if(!r.resp){say('Informe a matrícula de quem preparou.');$('e_mat').focus();return}
   if(!r.emb||!r.val){say('Escolha a embalagem: a validade é calculada por ela.');$('e_emb').focus();return}
+  if(r.embTroca&&r.embTroca.just.length<5){say('Este item tem embalagem padrão '+r.embTroca.de+'. Para usar '+r.embTroca.para+', escreva a justificativa da troca.');$('e_embj').focus();return}
   say('Conferindo as condições da autoclave…','o');await Promise.all([loadEst(),loadPar()]);mostraCond();
   const bl=condMaq(r.autoId).filter(x=>!x.ok);
   if(bl.length){const txt=r.auto+' BLOQUEADA: '+bl.map(x=>x.msg).join('; ')+'.';
@@ -384,8 +406,9 @@ async function emiteCME(){
     const{dias,...dados}=r;const reg=await grava('CME',dados,n);ULT=reg;guardaLote(r.autoId,r.lote);
     // guarda embalagem e peças preferidas do item (1 gravação só quando muda)
     const pf=PREF[r.cod]||{};if(r.cod&&(pf.emb!==r.emb||(+pf.pecas||0)!==r.pecas)){PREF[r.cod]={emb:r.emb,pecas:r.pecas};guardaLocal();setDoc(doc(db,C.cfg,'materiais'),{[r.cod]:{emb:r.emb,pecas:r.pecas}},{merge:true}).catch(()=>{})}
+    if(r.embTroca&&!reg.offline&&n2()){EMBP.unshift({id:reg.id,...reg});atualizaEmbAv()}
     say(reg.offline?'Sem conexão com a nuvem: etiqueta emitida com código deste aparelho. O registro sobe sozinho quando a conexão voltar.':'Etiqueta emitida.',reg.offline?'e':'o');
-    SEL=null;mostraSel();mostraUlt();$('e_pec').value='';$('e_emb').value='';$('e_qtd').value=1;$('e_dt').value=localInput(now());prev();
+    SEL=null;mostraSel();mostraUlt();$('e_pec').value='';$('e_emb').value='';$('e_embj').value='';$('e_qtd').value=1;$('e_dt').value=localInput(now());prev();
     const fa=$('filaAv');if(fa){fa.outerHTML=avisoFila();ligaFila()}
     if(CFG.autoImp!==false)await imprimeReg(reg);
   }catch(e){say('Não foi possível emitir: '+(e.code==='permission-denied'?'sem permissão. As regras do Firestore do módulo Etiquetas foram publicadas?':(e.code||e.message)))}
@@ -544,7 +567,7 @@ function desenhaHist(){
   const nEt=l.reduce((a,r)=>a+(r.status==='CANCELADA'?0:(r.codes||[]).length),0);
   t.innerHTML=`<table><tr><th>Código</th><th>Tipo</th><th>Material / método</th><th>Lote</th><th>Validade</th><th>Responsável</th><th>Situação</th><th></th></tr>${l.length?l.map(r=>{const[st,cl]=situacao(r),cs=r.codes||[r.id],k=(r.autoId||'')+'_'+r.lote,ci=r.tipo==='CME'?CIC[k]:undefined;
     return `<tr><td class="etq-cod">${esc(cs[0])}${cs.length>1?'<span class="sub">a '+esc(cs[cs.length-1].slice(-4))+' ('+cs.length+')</span>':''}${r._local?'<span class="sub" style="color:var(--wr)">só neste aparelho</span>':''}</td>
-     <td>${TIPON[r.tipo]||esc(r.tipo)}<span class="sub">${fDT(r.emMs)}</span></td><td>${esc(r.tipo==='CME'?r.item:r.met)}${r.tipo==='CME'&&r.emb?'<span class="sub">'+esc(r.emb)+(r.pecas?' · '+r.pecas+' pç':'')+'</span>':''}</td>
+     <td>${TIPON[r.tipo]||esc(r.tipo)}<span class="sub">${fDT(r.emMs)}</span></td><td>${esc(r.tipo==='CME'?r.item:r.met)}${r.tipo==='CME'&&r.emb?'<span class="sub">'+esc(r.emb)+(r.pecas?' · '+r.pecas+' pç':'')+'</span>':''}${r.embTroca?'<span class="sub" style="color:var(--er)">Troca de embalagem ('+esc(r.embTroca.de)+' → '+esc(r.embTroca.para)+'): '+esc(r.embTroca.just)+(r.embCiente?' · ciente: '+esc(r.embCiente.nome):' · aguardando ciência')+'</span>':''}</td>
      <td>${r.lote?esc(r.auto)+' · '+esc(r.lote):'—'}${ci===true?'<span class="sub" style="color:var(--ok)">ciclo salvo</span>':ci===false?'<span class="sub" style="color:var(--er)">ciclo não encontrado</span>':''}</td>
      <td>${r.val?fD(r.val):'—'}</td><td>${esc(r.resp)}</td><td><span class="st ${cl}">${st}</span>${r.motivo?'<span class="sub">'+esc(r.motivo)+'</span>':''}</td>
      <td><button class="btn sec mini" type="button" style="display:block;width:100%" data-imp="${esc(r.id)}">Imprimir</button>${n2()&&r.status!=='CANCELADA'&&!r._local?`<button class="btn sec mini" type="button" style="display:block;width:100%" data-can="${esc(r.id)}">Cancelar</button>`:''}</td></tr>`}).join(''):'<tr><td colspan="8">Nenhuma etiqueta neste dia.</td></tr>'}</table><div class="etq-note">${l.length} emissão(ões) · ${nEt} etiqueta(s).</div>`;
@@ -565,8 +588,8 @@ async function confereCiclos(){
   say(sem?`${sem} lote(s) com etiqueta ainda sem ciclo salvo. Pode ser uma carga que ainda está na autoclave.`:'Todos os lotes conferidos têm ciclo salvo.',sem?'e':'o')}
 function csv(){
   if(!HIST.length)return say('Nada para exportar neste dia.');
-  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',L=[['Código','Tipo','Material','Nº do item','Método','Embalagem','Peças','Máquina','Lote','Data','Validade','Responsável','Matrícula','Situação','Ácido: lote','Ácido: abertura do frasco','Ácido: diluição','Ácido: responsável pelo preparo','Ácido: validade da solução'].map(q).join(';')];
-  HIST.forEach(r=>(r.codes||[r.id]).forEach(c=>L.push([c,TIPON[r.tipo]||r.tipo,r.item,r.cod,r.met,r.emb,r.pecas||'',r.auto,r.lote||'',fDT(r.est),r.val?fD(r.val):'',r.resp,r.respMat,situacao(r)[0],...(r.acido?[r.acido.lote,fD(r.acido.abertura),fDT(r.acido.diluicao),r.acido.resp,fDT(r.acido.validade)]:['','','','',''])].map(q).join(';'))));
+  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',L=[['Código','Tipo','Material','Nº do item','Método','Embalagem','Peças','Máquina','Lote','Data','Validade','Responsável','Matrícula','Situação','Embalagem padrão','Justificativa da troca de embalagem','Ciência do enfermeiro','Ácido: lote','Ácido: abertura do frasco','Ácido: diluição','Ácido: responsável pelo preparo','Ácido: validade da solução'].map(q).join(';')];
+  HIST.forEach(r=>(r.codes||[r.id]).forEach(c=>L.push([c,TIPON[r.tipo]||r.tipo,r.item,r.cod,r.met,r.emb,r.pecas||'',r.auto,r.lote||'',fDT(r.est),r.val?fD(r.val):'',r.resp,r.respMat,situacao(r)[0],r.embPad||'',r.embTroca?r.embTroca.just:'',r.embTroca?(r.embCiente?r.embCiente.nome+' ('+r.embCiente.mat+')':'pendente'):'',...(r.acido?[r.acido.lote,fD(r.acido.abertura),fDT(r.acido.diluicao),r.acido.resp,fDT(r.acido.validade)]:['','','','',''])].map(q).join(';'))));
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+L.join('\r\n')],{type:'text/csv;charset=utf-8'}));a.download=`etiquetas-${HDIA}.csv`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
 
 // ===== Ajustes (enfermeiro e administrador) =====
@@ -630,7 +653,7 @@ async function uso(){
 // ---------- Entrada do módulo ----------
 export async function abrir(){
   css();VIEW='EMITIR';SEL=null;TEST=null;root.innerHTML='<div class="card">Carregando etiquetas…</div>';
-  await Promise.all([carregaCfg(),sincCat().catch(()=>{}),loadEst(),loadAcido(),loadPar()]);
+  await Promise.all([carregaCfg(),sincCat().catch(()=>{}),loadEst(),loadAcido(),loadPar(),loadEmbPend()]);
   render();enviaFila();
   clearInterval(TIMER);TIMER=setInterval(()=>{if(!$('etqBody')){clearInterval(TIMER);return}enviaFila();if($('e_cond'))Promise.all([loadEst(),loadPar()]).then(mostraCond)},120000);
   clearInterval(ACTIMER);ACTIMER=setInterval(()=>{if(!$('etqBody')){clearInterval(ACTIMER);return}const a=$('acAv');if(a)a.outerHTML=avisoAcido();mostraCond();const b=$('ac_box');if(b&&b.innerHTML&&$('ac_form')&&$('ac_form').style.display==='none'){b.innerHTML=acBoxHtml();ligaAcBox()}},60000);

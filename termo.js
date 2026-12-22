@@ -51,10 +51,11 @@ const listaSet=t=>[...new Set(String(t||'').split(/[;\n]/).map(x=>x.trim().repla
 // Planilha: "Nº", "Tamanho", "Nº e tamanho", "Nada" (e "Sim/Não" das versões anteriores) → código; null se não reconhecer
 function leIdent(t){const v=norm(t).replace(/[º°.]/g,'').replace(/\s+/g,' ').trim();if(!v||['nada','nao','-'].includes(v))return '';
   const num=v==='sim'||/^(n|no|num|numero)( |$)/.test(v),tam=/(^| )tam(anho)?( |$)/.test(v);return num&&tam?'AMBOS':num?'NUM':tam?'TAM':null}
-const tamLista=t=>[...new Set(String(t||'').split(/[;\n]/).map(x=>x.trim().replace(/\s+/g,' ')).filter(Boolean))].slice(0,40);
+// Tamanhos: separa por ponto e vírgula, linha ou vírgula (a vírgula entre dois números, como em 3,5, fica no tamanho)
+const tamLista=t=>[...new Set((Array.isArray(t)?t.join(';'):String(t||'')).split(/[;\n]|(?<!\d),|,(?!\d)/).map(x=>x.trim().replace(/\s+/g,' ')).filter(Boolean))].slice(0,40);
 const temFaixa=c=>Number.isInteger(c.numDe)&&Number.isInteger(c.numAte);
 const faixaTxt=c=>temFaixa(c)?c.numDe+' a '+c.numAte:'';
-const infoCad=c=>[c.pedeRef?'pede nº da peça'+(temFaixa(c)?' ('+faixaTxt(c)+')':''):'',c.pedeTam?'pede tamanho'+((c.tamanhos||[]).length?' ('+c.tamanhos.join(', ')+')':''):'',c.obs?'Obs.: '+c.obs:''].filter(Boolean).join(' · ');
+const infoCad=c=>[c.pedeRef?'pede nº da peça'+(temFaixa(c)?' ('+faixaTxt(c)+')':''):'',c.pedeTam?'pede tamanho'+(tamLista(c.tamanhos).length?' ('+tamLista(c.tamanhos).join('; ')+')':''):'',c.obs?'Obs.: '+c.obs:''].filter(Boolean).join(' · ');
 // Lê "0-20", "0 a 20" ou "0 até 20" → [0,20]
 function leFaixa(t){t=String(t||'').trim();if(!t)return null;const m=t.match(/^(\d{1,6})\s*(?:-|a|até|ate)\s*(\d{1,6})$/i);if(!m)return false;const a=+m[1],b=+m[2];return a<=b?[a,b]:false}
 function turnoAuto(ms){
@@ -205,7 +206,7 @@ function poe(c,q){
   q=q||qtdSq();
   if(q>=30&&!confirm('Lançar '+q+' unidades de "'+c.item+'"?\n\nConfira se a quantidade está certa.'))return;
   if(porPeca(c)&&!pend){
-    for(let k=0;k<q;k++)itens.push({item:c.item,setor:setsOf(c).length>1?'':(c.setor||''),setores:setsOf(c),qtd:1,pend:false,cod:String(c.codigo),progs:c.programas||[],pedeRef:!!c.pedeRef,pedeTam:!!c.pedeTam,tamanhos:c.tamanhos||[],numDe:temFaixa(c)?c.numDe:null,numAte:temFaixa(c)?c.numAte:null,ref:'',tam:''});
+    for(let k=0;k<q;k++)itens.push({item:c.item,setor:setsOf(c).length>1?'':(c.setor||''),setores:setsOf(c),qtd:1,pend:false,cod:String(c.codigo),progs:c.programas||[],pedeRef:!!c.pedeRef,pedeTam:!!c.pedeTam,tamanhos:tamLista(c.tamanhos),numDe:temFaixa(c)?c.numDe:null,numAte:temFaixa(c)?c.numAte:null,ref:'',tam:''});
     ULT=c.item;$('t_sq').value=1;$('previa').textContent='';$('t_sug').innerHTML='';$('t_novo').style.display='none';lista();
     $('ultimo').innerHTML=`✔ <b>${esc(c.item)}</b> · ${q} peça(s). <b>Informe ${c.pedeRef&&c.pedeTam?'o número e o tamanho':c.pedeRef?'o número':'o tamanho'} de cada peça</b> na lista abaixo${c.pedeRef&&temFaixa(c)?' (nº de '+faixaTxt(c)+')':''}.${c.obs?'<br>Obs.: '+esc(c.obs):''}`;
     const vz=[...document.querySelectorAll('#t_lista .trf,#t_lista .ttm')].find(x=>!x.value);if(vz)vz.focus();return}

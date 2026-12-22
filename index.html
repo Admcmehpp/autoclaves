@@ -67,11 +67,11 @@ details summary{cursor:pointer;font-weight:700}
 @media print{
  body{background:#fff!important;color:#000!important}
  body>*:not(#folha){display:none!important}
- #folha{display:block;font:10px/1.25 Arial,Helvetica,sans-serif;color:#000;background:#fff}
+ #folha{display:block;font:10px/1.25 Arial,Helvetica,sans-serif;color:#000;background:#fff;zoom:.9}
  #folha *{box-sizing:border-box;color:#000}
  #folha h1{font-size:13px;margin:0 0 2px}
  #folha h2{font-size:14px;margin:0 0 4mm}
- #folha .wrap{display:grid;grid-template-columns:1fr 36mm;gap:3mm;min-height:283mm}
+ #folha .wrap{display:grid;grid-template-columns:1fr 40mm;gap:3mm;min-height:312mm}
  #folha .L{display:flex;flex-direction:column}
  #folha .L .rod{margin-top:auto}
  #folha .lado{display:flex}
@@ -89,8 +89,8 @@ details summary{cursor:pointer;font-weight:700}
  #folha .box{border:1px solid #000;margin-top:2mm;padding:2px 4px;font-weight:bold}
  #folha .imp{flex:1;border:1px solid #000;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:bold}
  #folha .rod{margin-top:2mm;border-top:1px solid #000;padding-top:2px;font-size:8.5px;display:flex;justify-content:space-between;gap:6px}
- #folha .bdbox{width:130mm;height:130mm;border:1px solid #000;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:bold}
- #folha .bd{display:grid;grid-template-columns:132mm 1fr;gap:4mm;height:283mm}
+ #folha .bdbox{width:144.4mm;height:144.4mm;border:1px solid #000;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:bold}
+ #folha .bd{display:grid;grid-template-columns:146.7mm 1fr;gap:4mm;height:312mm}
  #folha .bdL{display:flex;flex-direction:column}
  #folha .bdL .rod{margin-top:auto}
  #folha .fita{border:1px solid #000;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:bold}
@@ -100,5 +100,5 @@ details summary{cursor:pointer;font-weight:700}
 </style></head><body>
 <header><div class="marca"><img id="logoH" alt="Complexo Pequeno Príncipe"><div><b>Sistema da CME</b><span>Central de Material e Esterilização</span></div></div><div class="quem"><span id="usr"></span> <button id="inicio" class="h">Início</button> <button id="sair" class="h">Sair</button></div></header>
 <main id="root"></main>
-<script type="importmap">{"imports":{"./core.js":"./core.js?v=20261222a","./autoclaves.js":"./autoclaves.js?v=20261222a","./firebase-config.js":"./firebase-config.js?v=20261222a"}}</script>
+<script type="importmap">{"imports":{"./core.js":"./core.js?v=20261222a","./autoclaves.js":"./autoclaves.js?v=20261222a","./termo.js":"./termo.js?v=20261222a","./firebase-config.js":"./firebase-config.js?v=20261222a"}}</script>
 <script type="module">import "./core.js";</script></body></html>

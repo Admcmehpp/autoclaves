@@ -5,7 +5,7 @@ import {$,LOGO,ME,PERFIL,auth,civil,dataHora,db,dtc,esc,lblDia,msg,norm,now,root
 
 
 // Prazos em minutos (alterar aqui, no código)
-const CFG={bd:24*60,val:24*60,vac:6*60,quente:150,aviso:30,pcdMax:500};
+const CFG={bd:24*60,val:24*60,vaz:24*60,vac:6*60,quente:150,aviso:30,pcdMax:500};
 const AUTOS=[{id:'AUTO_1',nome:'AUTO 1',tipo:'VAPOR'},{id:'AUTO_2',nome:'AUTO 2',tipo:'VAPOR'},{id:'AUTO_3',nome:'AUTO 3',tipo:'VAPOR'},{id:'AUTO_4',nome:'AUTO 4',tipo:'PEROXIDO'}];
 const TIPOS={VAPOR:{BORRACHA:'Borrachas 121 °C',INSTR:'Instrumental 134 °C',PESADO:'Instrumental pesado 134 °C',VACUO:'Teste de vácuo',BOWIE:'Bowie-Dick',PRE:'Pré-aquecimento'},
  PEROXIDO:{RAPIDO:'Rápido sem lúmen',SEMLUMEN:'Ciclo sem lúmen',COMLUMEN:'Ciclo com lúmen',FLEXIVEL:'Ciclo flexível',VAZAMENTO:'Teste de vazamento'}};
@@ -91,7 +91,7 @@ function chip(n,m,pend){let c='',t,g;
   return `<div class="chip ${c}"><b>${n}</b><span>${g} ${t}</span></div>`}
 function painel(){
   const e=EST[A.id]||{},v=A.tipo==='VAPOR',bd=L(e.tBowie,CFG.bd),vl=L(e.tVal,CFG.val);let h='';
-  if(v)h+=chip('Bowie-Dick (24 h)',bd,true);h+=chip('Validação com biológico (24 h)',vl,true);
+  if(v)h+=chip('Bowie-Dick (24 h)',bd,true);if(!v)h+=chip('Teste de vazamento (24 h)',L(e.tVaz,CFG.vaz),true);h+=chip('Validação com biológico (24 h)',vl,true);
   if(v)h+=chip('Máquina aquecida (2h30)',L(e.tQuente,CFG.quente),false)+chip('Teste de vácuo (6 h)',L(e.tVac,CFG.vac),false);
   if(v){const u=e.pcd||0,r=CFG.pcdMax-u;h+=`<div class="chip ${u>=CFG.pcdMax?'er':r<=50?'wr':'ok'}"><b>PCD (reusos)</b><span>${u>=CFG.pcdMax?'✖ Vencido: troca necessária':(r<=50?'! ':'✔ ')+u+'/'+CFG.pcdMax+' · restam '+r}</span></div>`}
   if(!v){const g=agStat(e);h+=`<div class="chip ${g.c}"><b>Agente esterilizante</b><span>${g.g} ${g.txt}</span></div>`;const at=$('agTxt');if(at)at.textContent=g.det||'Nenhum agente registrado. Registre a troca para começar a contar a validade e os ciclos.'}
@@ -99,7 +99,7 @@ function painel(){
   {const pr=$('parAviso'),p=PAR[A.nome];if(pr){pr.style.display=p?'block':'none';pr.textContent=p?'MÁQUINA PARADA desde '+dataHora(p.inicio&&p.inicio.toMillis?p.inicio.toMillis():now())+' ('+p.motivo+'). Quando voltar a operar, use "Máquina liberada" em Ocorrências.':''}}
   const pa=$('pcdAviso');if(pa){const venc=v&&(e.pcd||0)>=CFG.pcdMax;pa.style.display=venc?'block':'none';
     if(!v){const g=agStat(e);pa.style.display=g.nivel?'block':'none';pa.textContent=g.nivel?g.msg:''}else pa.textContent=venc?'PCD VENCIDO ('+CFG.pcdMax+' reusos). Não use este PCD. Só o enfermeiro (nível 2) ou o administrador cadastra o novo PCD, pelo botão "Trocar PCD". Enquanto isso, as cargas ficam bloqueadas.':''}
-  const av=[];if(v&&bd>0&&bd<=CFG.aviso)av.push('O Bowie-Dick vence em '+fmt(bd));if(vl>0&&vl<=CFG.aviso)av.push('A validação com biológico vence em '+fmt(vl));
+  const av=[];if(v&&bd>0&&bd<=CFG.aviso)av.push('O Bowie-Dick vence em '+fmt(bd));if(vl>0&&vl<=CFG.aviso)av.push('A validação com biológico vence em '+fmt(vl));{const vz=L(e.tVaz,CFG.vaz);if(!v&&vz>0&&vz<=CFG.aviso)av.push('O teste de vazamento vence em '+fmt(vz))}
   const b=$('balao');b.style.display=av.length?'block':'none';
   b.textContent=av.length?'ATENÇÃO! '+av.join(' e ')+'. Se o ciclo não for realizado, o equipamento será bloqueado para novas cargas.':'';
 }
@@ -126,6 +126,7 @@ function render(){
    <div><label for="exe">Executor</label><select id="exe"><option value="CME">CME</option><option value="ENGENHARIA">Engenharia clínica</option><option value="CONTINGENCIA">Contingência (outro hospital)</option></select></div>
    <div id="hospBox" class="h"><label for="hosp">Hospital atendido (opcional)</label><input id="hosp" maxlength="60" autocomplete="off"></div>
    <div><label for="turno">Turno (automático${ME.perfil==='OPERADOR'?'':'; você pode corrigir'})</label><select id="turno" ${ME.perfil==='OPERADOR'?'disabled':''}>${TURNOS.map(x=>`<option ${x===turnoAuto()?'selected':''}>${x}</option>`).join('')}</select></div>
+   ${ME.perfil==='ADMIN'?'<div><label for="retro">Lançamento retroativo (só administrador): data e hora em que o ciclo foi feito</label><input id="retro" type="datetime-local"><div style="font-size:12px;color:var(--mut);margin-top:3px">Deixe em branco para um ciclo de agora. Use o lote e o turno da folha. Não vale mais de 7 dias atrás.</div></div>':''}
    ${v?`<div id="pcdBox"><label for="pcd">Nº do reuso do PCD (preenchido pelo sistema)</label><input id="pcd" value="${(e.pcd||0)+1}" readonly>${ME.perfil!=='OPERADOR'?'<button type="button" class="btn" id="trocaPcd" style="margin-top:6px;padding:6px 10px;font-size:13px">Trocar PCD (cadastrar novo)</button>':''}</div>`:''}
   </div></div>
   <div class="card" id="bioCard"><h2>Biológico</h2><div id="avisoBio" class="aviso"></div><div class="g">
@@ -268,7 +269,12 @@ function validar(p,e,vapor){
   if(cont&&!CARGA[p.tipo])E('Contingência vale só para ciclos de carga. Escolha o tipo de ciclo de carga ou mude o executor.');
   const its=p.itens.filter(i=>+i.qtd>0),total=its.reduce((s,i)=>s+ +i.qtd,0);
   const bio=p.bio==='Sim',val=bio&&p.motivoBio==='VALIDACAO',pode=ME.perfil!=='OPERADOR',prox=(e.lote||0)+1;
-  if(!/^\d+$/.test(p.lote)||+p.lote!==prox)E('Lote incorreto. O próximo lote é '+prox+'.');
+  const retro=p.retro||0;
+  if(retro){if(ME.perfil!=='ADMIN')E('Só o administrador faz lançamento retroativo.');
+    if(!(retro<=now()))E('A data e hora do lançamento retroativo não pode estar no futuro.');
+    if(retro<now()-7*864e5)E('Lançamento retroativo só vale para os últimos 7 dias.');
+    if(!/^\d+$/.test(p.lote)||+p.lote<1||+p.lote>prox)E('Lote incorreto. Para lançamento retroativo use um lote até '+prox+' (o número da folha).')}
+  else if(!/^\d+$/.test(p.lote)||+p.lote!==prox)E('Lote incorreto. O próximo lote é '+prox+'.');
   if(!p.turno)E('Informe o turno.');
   if(!TIPOS[A.tipo][p.tipo])E('Tipo de ciclo inválido.');
   if(!mat&&(total||bio||p.pcd))E('Este ciclo não usa itens, PCD nem biológico.');
@@ -285,25 +291,31 @@ function validar(p,e,vapor){
     if(pp>CFG.pcdMax)E('PCD VENCIDO: já foram usados '+CFG.pcdMax+' reusos. Chame um enfermeiro (nível 2) ou o administrador para cadastrar um novo PCD.');
     if(pcd!==pp)E('PCD incorreto. O próximo reuso é '+pp+'. Atualize a página e tente de novo.')}
   else if(p.pcd)E('PCD não se aplica a este ciclo.');
-  const bloq=[],bd=L(e.tBowie,CFG.bd),vl=L(e.tVal,CFG.val),aud=[];
+  const bloq=[],bd=L(e.tBowie,CFG.bd),vl=L(e.tVal,CFG.val),vz=L(e.tVaz,CFG.vaz),aud=[];
+  if(!retro){
   if(vapor&&(carga||val)&&(bd==null||bd<=0))bloq.push('Bowie-Dick vencido ou não realizado');
-  if(carga&&!val&&(vl==null||vl<=0))bloq.push('Validação com biológico vencida ou não realizada');
-  if(val&&vapor&&e.cargaAposBowie)E('Já houve carga depois do último Bowie-Dick. Use outro motivo para o biológico.');
+  if(!vapor&&carga&&(vz==null||vz<=0))bloq.push('Teste de vazamento vencido ou não realizado (obrigatório a cada 24 h)');
+  if(carga&&!val&&(vl==null||vl<=0))bloq.push('Validação com biológico vencida ou não realizada');}
+  if(retro)aud.push(['RETROATIVO','Lançamento retroativo de '+dataHora(retro)+' | lote '+p.lote+' | '+TIPOS[A.tipo][p.tipo]+(p.just?' | '+p.just:'')]);
+  if(!retro&&val&&vapor&&e.cargaAposBowie)E('Já houve carga depois do último Bowie-Dick. Use outro motivo para o biológico.');
   if(bloq.length){if(!pode||!p.just)E('BLOQUEADO: '+bloq.join('; ')+(pode?'. Informe a justificativa de liberação.':'. Chame um enfermeiro para liberar.'));aud.push(['LIBERACAO',bloq.join('; ')+' | '+p.just])}
   const q=L(e.tQuente,CFG.quente);
-  if(vapor&&carga&&q!=null&&q<0){if(!p.ciente)E('CIENTE');aud.push(['SEM_PREAQUECIMENTO','Carga com máquina parada há mais de 2h30'])}
+  if(!retro&&vapor&&carga&&q!=null&&q<0){if(!p.ciente)E('CIENTE');aud.push(['SEM_PREAQUECIMENTO','Carga com máquina parada há mais de 2h30'])}
   return{its,total,pcd,carga,bio,val,eng,cont,aud};
 }
 
 async function salvar(){
-  {const pr=PAR[A.nome];if(pr&&!confirm('Esta autoclave está registrada como PARADA ('+pr.motivo+').\n\nRegistrar o ciclo mesmo assim?'))return}
+  const rtv=$('retro')?$('retro').value:'',rt=rtv?new Date(rtv).getTime():0;
+  if(rtv&&!(rt>0))return msg('Data e hora do retroativo inválidas.');
+  if(rt&&!confirm('LANÇAMENTO RETROATIVO\n\nO ciclo será registrado com a data e hora '+dataHora(rt)+'.\nConfira o lote e o turno.\n\nOK = lançar\nCancelar = voltar'))return;
+  if(!rt){const pr=PAR[A.nome];if(pr&&!confirm('Esta autoclave está registrada como PARADA ('+pr.motivo+').\n\nRegistrar o ciclo mesmo assim?'))return}
   const v=A.tipo==='VAPOR',tipo=$('tipo').value,eng=$('exe').value==='ENGENHARIA',carga=!!CARGA[tipo]&&!eng,e0=EST[A.id]||{},q=L(e0.tQuente,CFG.quente);
   let ciente=false;
-  if(v&&carga&&q!=null&&q<0){
+  if(!rt&&v&&carga&&q!=null&&q<0){
     if(!confirm('ATENÇÃO! O equipamento está parado há mais de 2h30. Realize o ciclo de pré-aquecimento antes da carga. Sem esse ciclo, o equipamento pode abortar e todo o material pode ser perdido.\n\nOK = prosseguir mesmo assim\nCancelar = voltar'))return;ciente=true}
   const tot=itens.reduce((x,i)=>x+(+i.qtd||0),0);
   const p={mat:$('mat').value.trim(),lote:$('lote').value.trim(),tipo,executor:$('exe').value,turno:(ME.perfil==='OPERADOR'?turnoAuto():$('turno').value),pcd:($('pcd')&&carga&&tot>0)?$('pcd').value.trim():'',
-    hosp:($('hosp').value||'').trim(),bio:$('bio').value,motivoBio:$('mb').value,loteBio:$('lb').value.trim(),imp:$('imp').value==='Sim',itens,ciente,just:$('just').value.trim()};
+    hosp:($('hosp').value||'').trim(),bio:$('bio').value,motivoBio:$('mb').value,loteBio:$('lb').value.trim(),imp:$('imp').value==='Sim',itens,ciente,just:$('just').value.trim(),retro:rt};
   const pc=(CARGA[tipo]&&!eng&&$('exe').value!=='CONTINGENCIA')?itens.filter(i=>porPeca(i)&&+i.qtd>0):[],sem=pc.filter(i=>(i.pedeRef&&!i.ref)||(i.pedeTam&&!i.tam));
   if(sem.length)return msg('Informe o número e/ou o tamanho de cada peça: '+[...new Set(sem.map(i=>i.item))].join(', ')+'.');
   const opf=(CARGA[tipo]&&!eng&&$('exe').value!=='CONTINGENCIA')?itens.filter(i=>i.opme&&+i.qtd>0&&(!i.opme.pac||!i.opme.emp||!i.opme.cir)):[];
@@ -316,25 +328,29 @@ async function salvar(){
       const er=doc(db,'estado',A.id),es=await tx.get(er),cs=await tx.get(doc(db,'colaboradores',p.mat));
       if(!cs.exists()||cs.data().ativo===false)throw new Error('Matrícula do operador não cadastrada.');
       const e=es.exists()?es.data():{};r=validar(p,e,v);
-      const n={lote:+p.lote,atualizadoEm:serverTimestamp()};
+      const cr=doc(db,'ciclos',A.id+'_'+String(p.lote).padStart(6,'0'));
+      if(p.retro&&(await tx.get(cr)).exists())throw new Error('O lote '+p.lote+' da '+A.nome+' já está registrado no sistema. Confira o número na folha.');
+      const rt=p.retro,tsx=rt?new Date(rt):serverTimestamp(),mais=k=>!rt||!e[k]||rt>e[k].toMillis();
+      const n={lote:Math.max(+p.lote,e.lote||0),atualizadoEm:serverTimestamp()};
       if(r.pcd)n.pcd=r.pcd;
-      if(tipo==='BOWIE'){n.tBowie=serverTimestamp();n.cargaAposBowie=false}
-      if(tipo==='VACUO')n.tVac=serverTimestamp();
-      if(r.bio&&r.val)n.tVal=serverTimestamp();
-      if(r.carga)n.cargaAposBowie=true;
+      if(tipo==='BOWIE'&&mais('tBowie')){n.tBowie=tsx;if(!rt)n.cargaAposBowie=false}
+      if(tipo==='VACUO'&&mais('tVac'))n.tVac=tsx;
+      if(tipo==='VAZAMENTO'&&!v&&mais('tVaz'))n.tVaz=tsx;
+      if(r.bio&&r.val&&mais('tVal'))n.tVal=tsx;
+      if(r.carga&&(!rt||!e.tBowie||rt>=e.tBowie.toMillis()))n.cargaAposBowie=true;
       if(!v&&PESO[tipo])n.agUso=(e.agUso||0)+PESO[tipo];
-      if(!r.eng&&['BORRACHA','INSTR','PESADO','PRE'].includes(tipo))n.tQuente=serverTimestamp();
+      if(!r.eng&&['BORRACHA','INSTR','PESADO','PRE'].includes(tipo)&&mais('tQuente'))n.tQuente=tsx;
       tx.set(er,n,{merge:true});
-      tx.set(doc(db,'ciclos',A.id+'_'+String(p.lote).padStart(6,'0')),{autoclave:A.nome,lote:+p.lote,tipo,executor:p.executor,turno:p.turno,matricula:p.mat,operador:cs.data().nome,
+      tx.set(cr,{autoclave:A.nome,lote:+p.lote,tipo,executor:p.executor,turno:p.turno,matricula:p.mat,operador:cs.data().nome,
         registradoPor:ME.mat,pcd:r.pcd||null,pcdId:r.pcd?(e.pcdId||''):'',bio:r.bio?'Sim':'Não',motivoBio:r.bio?p.motivoBio:'',loteBio:r.bio?p.loteBio:'',implantavel:p.imp,agente:v?'':(e.agId||''),
-        itens:r.its.map(i=>({item:i.item,setor:i.setor,qtd:+i.qtd,bio:!!i.bio,lumen:!!i.lumen,...(i.pend?{pend:true,cod:String(i.cod||'')}:{}),...(porPeca(i)?{cod:String(i.cod),...(i.pedeRef?{ref:i.ref}:{}),...(i.pedeTam?{tam:i.tam}:{})}:{}),...(i.opme?{opme:{pac:i.opme.pac,emp:i.opme.emp,cir:i.opme.cir}}:{})})),hospital:r.cont?p.hosp:'',total:r.total,liberacao:p.just||'',semPre:!!p.ciente,criadoEm:serverTimestamp()});
+        itens:r.its.map(i=>({item:i.item,setor:i.setor,qtd:+i.qtd,bio:!!i.bio,lumen:!!i.lumen,...(i.pend?{pend:true,cod:String(i.cod||'')}:{}),...(porPeca(i)?{cod:String(i.cod),...(i.pedeRef?{ref:i.ref}:{}),...(i.pedeTam?{tam:i.tam}:{})}:{}),...(i.opme?{opme:{pac:i.opme.pac,emp:i.opme.emp,cir:i.opme.cir}}:{})})),hospital:r.cont?p.hosp:'',total:r.total,liberacao:p.just||'',semPre:!!p.ciente,criadoEm:tsx,...(rt?{retro:true,registradoEm:serverTimestamp()}:{})});
     });
     for(const[a,d]of r.aud)await addDoc(collection(db,'auditoria'),{criadoEm:serverTimestamp(),autoclave:A.nome,lote:+p.lote,matricula:ME.mat,acao:a,detalhe:d});
     const sn=await getDoc(doc(db,'ciclos',A.id+'_'+String(p.lote).padStart(6,'0')));
     await loadEst();itens=[];LASTOPME=null;render();if(!v)publicaAlerta();
     msg('Ciclo salvo.'+(r.pcd&&r.pcd>=CFG.pcdMax-50?' Atenção: PCD no uso '+r.pcd+' de '+CFG.pcdMax+'.'+(r.pcd>=CFG.pcdMax?' Foi o último reuso: troque o PCD antes da próxima carga.':''):''),'o');
     if(sn.exists())imprimir(sn.data(),false);
-    if(p.mat!==ME.mat){setAviso('Ciclo salvo. A matrícula do ciclo ('+p.mat+') era diferente da matrícula que estava logada ('+ME.mat+'); por isso o sistema saiu. Entre com a sua matrícula.');setTimeout(()=>signOut(auth),1500)}
+    if(p.mat!==ME.mat&&!p.retro){setAviso('Ciclo salvo. A matrícula do ciclo ('+p.mat+') era diferente da matrícula que estava logada ('+ME.mat+'); por isso o sistema saiu. Entre com a sua matrícula.');setTimeout(()=>signOut(auth),1500)}
   }catch(err){
     const t=String(err.message||err);if(t==='CIENTE')return msg('Confirme a ciência do alerta de 2h30 para salvar.');
     if(t.includes('BLOQUEADO')&&ME.perfil!=='OPERADOR')$('lib').className='card';

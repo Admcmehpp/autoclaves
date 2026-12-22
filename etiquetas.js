@@ -1,15 +1,15 @@
 // ===== Módulo Etiquetas: etiquetas do preparo (autoclaves) e da desinfecção / termodesinfecção =====
-// Grava só nas coleções etq_emitidas, etq_contador e etq_config.
+// Grava só nas coleções etq_emitidas, etq_contador, etq_config e etq_acido (preparos do ácido peracético).
 // Dos dados que já existem, este módulo só LÊ: catalogo e config/catver (itens das autoclaves),
 // estado (lote das autoclaves), termo_estado (lote da termodesinfectora), ciclos (conferência) e colaboradores (nome).
 // Economia do plano gratuito: 2 gravações por emissão (contador + registro); catálogo e ajustes ficam guardados
 // no aparelho; o histórico é lido só por dia; o QR Code leva os dados dentro (a consulta não lê a nuvem).
 // Sem internet ou com a cota do dia esgotada, a etiqueta sai do mesmo jeito e o registro sobe depois.
-import {doc,getDoc,getDocs,setDoc,updateDoc,collection,runTransaction,serverTimestamp,query,where} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import {doc,getDoc,getDocs,setDoc,addDoc,updateDoc,collection,runTransaction,serverTimestamp,query,where,orderBy,limit} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import {$,ME,civil,dataHora,db,esc,norm,now,root} from './core.js';
 
 // ---------- Ajustes fixos (altere aqui, no código) ----------
-const C={emit:'etq_emitidas',cont:'etq_contador',cfg:'etq_config'};
+const C={emit:'etq_emitidas',cont:'etq_contador',cfg:'etq_config',acido:'etq_acido'};
 const AUTOS=[{id:'AUTO_1',nome:'AUTO 1',met:'Vapor'},{id:'AUTO_2',nome:'AUTO 2',met:'Vapor'},{id:'AUTO_3',nome:'AUTO 3',met:'Vapor'},{id:'AUTO_4',nome:'AUTO 4',met:'Peróxido de hidrogênio'}];
 const TERMOS=[{id:'TERMO_01',nome:'Termo 01'},{id:'TERMO_02',nome:'Termo 02'},{id:'MANUAL',nome:'Limpeza manual'}];
 const TAMS=['100 × 60','100 × 50','100 × 40','80 × 50','70 × 30','60 × 40','50 × 30','50 × 25','40 × 25','33 × 22'];
@@ -21,12 +21,13 @@ const DEF={
   cme:{lw:100,lh:60,mgX:3,mgY:1,offX:0,offY:0},
   des:{lw:'',lh:'',mgX:'',mgY:'',offX:'',offY:'',cols:1,gapX:0,pw:'',fill:true,
     mets:['Química — ácido peracético','Química — hipoclorito de sódio','Química — álcool 70%'],dias:7},
-  ter:{mets:['Termodesinfectora — ciclo instrumental','Termodesinfectora — ciclo assistência ventilatória','Termodesinfectora — ciclo utensílios'],dias:30}
+  ter:{mets:['Termodesinfectora — ciclo instrumental','Termodesinfectora — ciclo assistência ventilatória','Termodesinfectora — ciclo utensílios'],dias:30},
+  acido:{dias:14,aviso:2} // ácido peracético: validade da solução depois da diluição (dias) e aviso de troca (horas antes de vencer)
 };
 const LIBS={qr:'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js',bar:'https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js'};
 
 // ---------- Estado da tela ----------
-let VIEW='EMITIR',CFG=clone(DEF),PREF={},CAT=[],CATP=[],EST={},TEST=null,SEL=null,ULT=null,DULT=null,HIST=[],HDIA='',CIC={},TIMER=0;
+let VIEW='EMITIR',CFG=clone(DEF),PREF={},CAT=[],CATP=[],EST={},TEST=null,SEL=null,ULT=null,DULT=null,HIST=[],HDIA='',CIC={},TIMER=0,ACIDO=null,ACTIMER=0;
 const NOMES={};
 
 function clone(o){return JSON.parse(JSON.stringify(o))}
@@ -56,6 +57,7 @@ function css(){
 .etq-big{font-size:20px!important;font-weight:800!important;text-align:center}
 .etq-ok{margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--okb);color:var(--ok);font-weight:700}
 .etq-wr{margin:0 0 12px;padding:10px 12px;border-radius:10px;background:var(--wrb);color:var(--wr);font-weight:600;border-left:5px solid #e0a000}
+.etq-actab{width:100%;border-collapse:collapse}.etq-actab td{padding:4px 6px;border-bottom:1px solid var(--bd)}.etq-actab td:first-child{color:var(--mut);width:45%}
 .etq-note{font-size:13px;color:var(--mut);margin:6px 0 0}
 .etq-ta{width:100%;font:inherit;padding:8px;border:1.5px solid var(--bd);border-radius:10px;background:var(--in);color:var(--tx);min-height:96px}
 .etq-chk{display:flex;gap:10px;align-items:center;margin:8px 0;font-weight:600}.etq-chk input{width:20px;height:20px;min-height:0}
@@ -185,6 +187,7 @@ function lblDES(r,sz){
   const rows=[[ter?'Termodesinf.':'Desinfecção',fDT(r.est)],['Validade',fD(r.val),1]];
   if(ter)rows.push(['Lote',(r.auto?r.auto+' · ':'')+(r.lote||'—'),1]);
   rows.push(['Responsável',r.resp||'—']);
+  if(r.acido){const a=r.acido;rows.push(['Ác. peracético','Lote '+(a.lote||'—')+' · aberto '+fD(a.abertura)],['Diluição',fDT(a.diluicao)+' · '+(a.resp||'')],['Val. solução',fDT(a.validade),1])}
   o+=linhas(rows,x0,y,w,cy-3.4*s,s,6.2);
   o+=T(x0+w,cy,r.code||'PRÉVIA',2.8*s,700,w*0.6,'end',MONO);
   return o}
@@ -256,7 +259,7 @@ function ligaFila(){const b=$('filaBtn');if(b)b.onclick=async()=>{await enviaFil
 function tabs(){
   const t=[['EMITIR','Preparo','Etiqueta da autoclave'],['DESINF','Desinfecção','Desinfecção e termodesinfecção'],['HIST','Histórico','Consultar e reimprimir']];
   if(n2())t.push(['AJUSTES','Ajustes','Tamanho, validade e uso do plano']);
-  return `<div id="tabs">${t.map(([k,a,b])=>`<button type="button" data-v="${k}" class="${VIEW===k?'on':''}">${a}<small>${b}</small></button>`).join('')}</div>${avisoFila()}`}
+  return `<div id="tabs">${t.map(([k,a,b])=>`<button type="button" data-v="${k}" class="${VIEW===k?'on':''}">${a}<small>${b}</small></button>`).join('')}</div>${avisoAcido()}${avisoFila()}`}
 function render(){
   root.innerHTML=tabs()+'<div id="etqBody"></div>';
   document.querySelectorAll('#tabs button[data-v]').forEach(b=>b.onclick=()=>{VIEW=b.dataset.v;render()});
@@ -353,13 +356,65 @@ async function emiteCME(){
   }catch(e){say('Não foi possível emitir: '+(e.code==='permission-denied'?'sem permissão. As regras do Firestore do módulo Etiquetas foram publicadas?':(e.code||e.message)))}
   finally{EMITINDO=false;const b=$('e_emit');if(b)b.disabled=false;const s=$('e_scan');if(s)s.focus()}}
 
+// ---------- Ácido peracético: preparo em uso (lote, abertura do frasco, diluição, responsável, validade) ----------
+const ehPer=m=>norm(m).includes('peracet');
+const fHM=ms=>{const m=Math.max(0,Math.round(ms/6e4)),h=Math.floor(m/60);return h?h+'h'+pad(m%60):m+' min'};
+async function loadAcido(){try{const q=await getDocs(query(collection(db,C.acido),orderBy('diluicao','desc'),limit(1)));ACIDO=q.empty?null:{id:q.docs[0].id,...q.docs[0].data()}}catch(e){}}
+function acStat(){
+  if(!ACIDO)return{nivel:3,c:'er',txt:'Nenhum preparo de ácido peracético registrado. Registre o preparo em Desinfecção antes de emitir etiquetas do ácido.'};
+  const f=ACIDO.validade-now(),av=(+CFG.acido.aviso||2)*36e5;
+  if(f<=0)return{nivel:2,c:'er',txt:'ÁCIDO PERACÉTICO VENCIDO desde '+fDT(ACIDO.validade)+' (lote '+ACIDO.lote+'). É necessário trocar a solução e registrar o novo preparo. Etiquetas do ácido estão bloqueadas.'};
+  if(f<=av)return{nivel:1,c:'er',txt:'ATENÇÃO: o ácido peracético vence em '+fHM(f)+' ('+fDT(ACIDO.validade)+', lote '+ACIDO.lote+'). É necessário trocar a solução e registrar o novo preparo.'};
+  return{nivel:0,c:'ok',txt:'Ácido peracético em uso: lote '+ACIDO.lote+' · vence '+fDT(ACIDO.validade)+' (faltam '+fHM(f)+').'}}
+// Faixa de aviso no topo do módulo: só aparece faltando 2 horas ou menos (ou vencido)
+const avisoAcido=()=>{const g=acStat();return g.nivel===1||g.nivel===2?`<div class="etq-wr" id="acAv" role="alert" style="background:#b3261e;color:#fff;border-color:#b3261e;font-weight:700">${esc(g.txt)}</div>`:'<div id="acAv" style="display:none"></div>'};
+function atualizaAcidoUI(){const a=$('acAv');if(a)a.outerHTML=avisoAcido();const b=$('ac_box');if(b)b.innerHTML=acBoxHtml();ligaAcBox()}
+function acBoxHtml(){
+  const g=acStat(),a=ACIDO;
+  return `<h2>Ácido peracético em uso</h2>
+   ${a?`<table class="etq-actab"><tr><td>Lote do produto</td><td><b>${esc(a.lote)}</b></td></tr><tr><td>Abertura do frasco</td><td>${esc(fD(a.abertura))}</td></tr><tr><td>Diluição</td><td>${esc(fDT(a.diluicao))}</td></tr><tr><td>Responsável pelo preparo</td><td>${esc(a.resp||'')} (mat. ${esc(a.respMat||'')})</td></tr><tr><td>Validade da solução</td><td><b>${esc(fDT(a.validade))}</b></td></tr></table>`:''}
+   <div class="${g.nivel===0?'etq-ok':'etq-wr'}" style="margin-top:8px;${g.nivel&&g.nivel<3?'background:#b3261e;color:#fff;border-color:#b3261e;font-weight:700':''}">${esc(g.txt)}</div>
+   <button class="btn ${g.nivel?'':'sec'} mini" type="button" id="ac_novo" style="margin-top:8px">Registrar novo preparo</button>
+   <div id="ac_form" style="display:none;margin-top:10px"><div class="g">
+     <div><label for="ac_lote">Lote do produto</label><input id="ac_lote" maxlength="30" autocomplete="off"></div>
+     <div><label for="ac_abre">Data de abertura do frasco</label><input id="ac_abre" type="date"></div>
+     <div><label for="ac_dil">Data e hora da diluição</label><input id="ac_dil" type="datetime-local"></div>
+     <div><label for="ac_val">Validade da solução (diluição + ${+CFG.acido.dias||14} dias)</label><input id="ac_val" type="datetime-local"></div>
+     <div><label for="ac_mat">Matrícula de quem fez o preparo</label><input id="ac_mat" inputmode="numeric" autocomplete="off" value="${esc(ME.mat)}"><div id="ac_nome" class="etq-note" data-nome="${esc(ME.nome)}">${esc(ME.nome)}</div></div>
+    </div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn" type="button" id="ac_salvar">Salvar preparo</button><button class="btn sec" type="button" id="ac_cancela">Cancelar</button></div><div id="ac_msg" class="etq-note"></div></div>`}
+function ligaAcBox(){
+  const nb=$('ac_novo');if(!nb)return;
+  nb.onclick=()=>{$('ac_form').style.display='';const t=now();$('ac_abre').value=isoDate(t);$('ac_dil').value=localInput(t);$('ac_val').value=localInput(t+(+CFG.acido.dias||14)*864e5);$('ac_lote').focus()};
+  $('ac_cancela').onclick=()=>{$('ac_form').style.display='none'};
+  $('ac_dil').addEventListener('input',()=>{const d=$('ac_dil').value?new Date($('ac_dil').value).getTime():0;if(d)$('ac_val').value=localInput(d+(+CFG.acido.dias||14)*864e5)});
+  $('ac_mat').addEventListener('change',async()=>{const m=$('ac_mat').value.trim(),n=await nomeDe(m),x=$('ac_nome');x.dataset.nome=n;x.textContent=n||'Matrícula não cadastrada';x.style.color=n?'':'var(--er)'});
+  $('ac_mat').addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();$('ac_mat').dispatchEvent(new Event('change'))}});
+  $('ac_salvar').onclick=salvaAcido}
+async function salvaAcido(){
+  const x=$('ac_msg'),lote=$('ac_lote').value.trim().replace(/\s+/g,' '),ab=$('ac_abre').value,dl=$('ac_dil').value,vl=$('ac_val').value,mat=$('ac_mat').value.trim(),resp=$('ac_nome').dataset.nome||'';
+  if(!lote)return x.textContent='Informe o lote do produto.';
+  if(!ab)return x.textContent='Informe a data de abertura do frasco.';
+  if(!dl)return x.textContent='Informe a data e a hora da diluição.';
+  if(!resp)return x.textContent='Informe a matrícula de quem fez o preparo.';
+  const abertura=new Date(ab+'T12:00').getTime(),diluicao=new Date(dl).getTime(),validade=vl?new Date(vl).getTime():diluicao+(+CFG.acido.dias||14)*864e5;
+  if(diluicao>now()+5*6e4)return x.textContent='A diluição não pode estar no futuro.';
+  if(isoDate(abertura)>isoDate(diluicao))return x.textContent='A abertura do frasco não pode ser depois da diluição.';
+  if(validade<=diluicao)return x.textContent='A validade precisa ser depois da diluição.';
+  if(validade<=now()&&!confirm('Esse preparo já está vencido ('+fDT(validade)+'). Salvar mesmo assim?'))return;
+  if(!confirm('Registrar o preparo do ácido peracético?\n\nLote: '+lote+'\nAbertura do frasco: '+fD(abertura)+'\nDiluição: '+fDT(diluicao)+'\nResponsável: '+resp+'\nValidade da solução: '+fDT(validade)))return;
+  x.textContent='Salvando…';
+  try{const d={lote,abertura,diluicao,validade,resp,respMat:mat,registradoPor:ME.mat,criadoEm:serverTimestamp()};
+    const r=await addDoc(collection(db,C.acido),d);ACIDO={id:r.id,...d};atualizaAcidoUI();prevD();say('Preparo do ácido peracético registrado.','o')}
+  catch(e){x.textContent='Não foi possível salvar: '+(e.code==='permission-denied'?'sem permissão (publique as regras novas do Firebase).':(e.code||e.message))}}
+
 // ===== Desinfecção e termodesinfecção =====
 const ehTer=m=>CFG.ter.mets.includes(m);
 function formDES(){
   const met=$('d_met').value,ter=ehTer(met),est=$('d_dt').value?new Date($('d_dt').value).getTime():now(),v=$('d_val').value;
   const mq=ter?(TERMOS.find(x=>x.id===$('d_maq').value)||TERMOS[0]):null;
   return{tipo:ter?'TER':'DES',met,est,val:v?new Date(v+'T12:00').getTime():null,resp:$('d_nome').dataset.nome||'',respMat:$('d_mat').value.trim(),
-    autoId:mq?mq.id:'',auto:mq?mq.nome:'',lote:ter?Math.max(0,Math.floor(+$('d_lote').value||0)):0,item:'',cod:''}}
+    autoId:mq?mq.id:'',auto:mq?mq.nome:'',lote:ter?Math.max(0,Math.floor(+$('d_lote').value||0)):0,item:'',cod:'',
+    ...(ehPer(met)&&ACIDO?{acido:{id:ACIDO.id,lote:ACIDO.lote,abertura:ACIDO.abertura,diluicao:ACIDO.diluicao,validade:ACIDO.validade,resp:ACIDO.resp,respMat:ACIDO.respMat}}:{})}}
 async function vDesinf(){
   const last=(()=>{try{return JSON.parse(localStorage.getItem('etqDesUlt')||'{}')}catch(e){return{}}})();
   const sel=CFG.des.mets.concat(CFG.ter.mets).includes(last.met)?last.met:CFG.des.mets[0];
@@ -375,6 +430,7 @@ async function vDesinf(){
      <div><label for="d_maq">Termodesinfectora</label><select id="d_maq">${TERMOS.map(m=>`<option value="${m.id}" ${m.id===last.maq?'selected':''}>${m.nome}</option>`).join('')}</select></div>
      <div><label for="d_lote">Lote do ciclo</label><input id="d_lote" class="etq-big" inputmode="numeric"></div>
     </div><p class="etq-note" id="d_lnote"></p></div>
+   <div class="card" id="ac_box" style="display:none"></div>
   </div><div class="etq-side">
    <div class="card"><h2>2 · Prévia</h2><div class="etq-prev" id="d_prev"></div><p class="etq-note" id="d_sz"></p></div>
    <div><div id="msg"></div><button class="btn" type="button" id="d_emit" style="width:100%">Emitir e imprimir</button></div>
@@ -383,6 +439,7 @@ async function vDesinf(){
   $('d_dt').value=localInput(now());let toque=false;
   const valPad=()=>{if(toque)return;const met=$('d_met').value,dias=ehTer(met)?+CFG.ter.dias:+CFG.des.dias,b=$('d_dt').value?new Date($('d_dt').value).getTime():now();$('d_val').value=isoDate(b+dias*864e5)};
   const terUi=async()=>{const t=ehTer($('d_met').value);$('d_terBox').style.display=t?'':'none';
+    const pe=ehPer($('d_met').value),bx=$('ac_box');bx.style.display=pe?'':'none';if(pe&&!bx.innerHTML){bx.innerHTML=acBoxHtml();ligaAcBox()}
     if(t){if(!TEST){$('d_lnote').textContent='Buscando o último lote da termodesinfectora…';await loadTermo()}
       const e=TEST[$('d_maq').value]||{};$('d_lote').value=e.lote||'';$('d_lnote').textContent=e.lote?`Último ciclo salvo da ${(TERMOS.find(x=>x.id===$('d_maq').value)||{}).nome}: lote ${e.lote}. Confira se é o ciclo deste material.`:'Informe o lote do ciclo da termodesinfectora.'}else $('d_lnote').textContent='';prevD()};
   $('d_met').onchange=()=>{toque=false;valPad();terUi()};$('d_maq').onchange=terUi;
@@ -402,6 +459,7 @@ async function emiteDES(){
   if(!r.met)return say('Escolha o método.');if(!r.val){say('Informe a validade.');return $('d_val').focus()}
   if(!r.resp){say('Informe a matrícula do responsável.');return $('d_mat').focus()}
   if(r.tipo==='TER'&&!r.lote){say('Termodesinfecção: informe o lote do ciclo.');return $('d_lote').focus()}
+  if(ehPer(r.met)){const g=acStat();if(g.nivel>=2){atualizaAcidoUI();return say(g.txt)}if(g.nivel===1&&!confirm(g.txt+'\n\nEmitir mesmo assim?'))return}
   if(n>=30&&!confirm(`Emitir ${n} etiquetas de "${r.met}"?`))return;
   EMITINDO=true;$('d_emit').disabled=true;say('Emitindo…','o');
   try{const{tipo,...dados}=r;const reg=await grava(tipo,dados,n);DULT=reg;
@@ -472,8 +530,8 @@ async function confereCiclos(){
   say(sem?`${sem} lote(s) com etiqueta ainda sem ciclo salvo. Pode ser uma carga que ainda está na autoclave.`:'Todos os lotes conferidos têm ciclo salvo.',sem?'e':'o')}
 function csv(){
   if(!HIST.length)return say('Nada para exportar neste dia.');
-  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',L=[['Código','Tipo','Material','Nº do item','Método','Embalagem','Peças','Máquina','Lote','Data','Validade','Responsável','Matrícula','Situação'].map(q).join(';')];
-  HIST.forEach(r=>(r.codes||[r.id]).forEach(c=>L.push([c,TIPON[r.tipo]||r.tipo,r.item,r.cod,r.met,r.emb,r.pecas||'',r.auto,r.lote||'',fDT(r.est),r.val?fD(r.val):'',r.resp,r.respMat,situacao(r)[0]].map(q).join(';'))));
+  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',L=[['Código','Tipo','Material','Nº do item','Método','Embalagem','Peças','Máquina','Lote','Data','Validade','Responsável','Matrícula','Situação','Ácido: lote','Ácido: abertura do frasco','Ácido: diluição','Ácido: responsável pelo preparo','Ácido: validade da solução'].map(q).join(';')];
+  HIST.forEach(r=>(r.codes||[r.id]).forEach(c=>L.push([c,TIPON[r.tipo]||r.tipo,r.item,r.cod,r.met,r.emb,r.pecas||'',r.auto,r.lote||'',fDT(r.est),r.val?fD(r.val):'',r.resp,r.respMat,situacao(r)[0],...(r.acido?[r.acido.lote,fD(r.acido.abertura),fDT(r.acido.diluicao),r.acido.resp,fDT(r.acido.validade)]:['','','','',''])].map(q).join(';'))));
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+L.join('\r\n')],{type:'text/csv;charset=utf-8'}));a.download=`etiquetas-${HDIA}.csv`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
 
 // ===== Ajustes (enfermeiro e administrador) =====
@@ -497,7 +555,8 @@ function vAjustes(){
    <div class="card"><h2>Desinfecção e termodesinfecção</h2><div class="g">
      <div><label for="a_dm">Métodos de desinfecção (um por linha)</label><textarea id="a_dm" class="etq-ta">${esc(d.mets.join('\n'))}</textarea></div>
      <div><label for="a_tm">Métodos de termodesinfecção (um por linha; pedem o lote)</label><textarea id="a_tm" class="etq-ta">${esc(CFG.ter.mets.join('\n'))}</textarea></div>
-     <div><label for="a_dd">Validade da desinfecção (dias)</label><input id="a_dd" inputmode="numeric" value="${esc(d.dias)}"></div><div><label for="a_td">Validade da termodesinfecção (dias)</label><input id="a_td" inputmode="numeric" value="${esc(CFG.ter.dias)}"></div></div>
+     <div><label for="a_dd">Validade da desinfecção (dias)</label><input id="a_dd" inputmode="numeric" value="${esc(d.dias)}"></div><div><label for="a_td">Validade da termodesinfecção (dias)</label><input id="a_td" inputmode="numeric" value="${esc(CFG.ter.dias)}"></div>
+     <div><label for="a_acd">Ácido peracético: validade da solução após a diluição (dias)</label><input id="a_acd" inputmode="numeric" value="${esc(CFG.acido.dias)}"></div><div><label for="a_aca">Ácido peracético: avisar a troca quantas horas antes</label><input id="a_aca" inputmode="numeric" value="${esc(CFG.acido.aviso)}"></div></div>
     <h3>Tamanho e rolo</h3><p class="etq-note" style="margin-top:0">Largura e altura vazias: usa o mesmo tamanho do preparo.</p><div class="g">
      <div><label for="a_dlp">Tamanhos comuns</label>${pre('a_dlp',d.lw,d.lh)}</div>
      <div><label for="a_dw">Largura (mm)</label><input id="a_dw" inputmode="decimal" value="${f(d.lw)}" placeholder="igual ao preparo"></div><div><label for="a_dh">Altura (mm)</label><input id="a_dh" inputmode="decimal" value="${f(d.lh)}" placeholder="igual ao preparo"></div>
@@ -524,7 +583,7 @@ async function salvaAjustes(){
     const novo={head:g('a_head')||DEF.head,qr:$('a_qr').checked,autoImp:$('a_imp').checked,useVal:$('a_val').checked,url:g('a_url'),emb,
       cme:{lw:nn('a_lw',20,150),lh:nn('a_lh',10,150),mgX:nn('a_mx',0,20),mgY:nn('a_my',0,20),offX:nn('a_ox',-20,20),offY:nn('a_oy',-20,20)},
       des:{lw:dW,lh:dH,mgX:nn('a_dmx',0,20,true),mgY:nn('a_dmy',0,20,true),offX:nn('a_dox',-20,20,true),offY:nn('a_doy',-20,20,true),cols:+$('a_dc').value,gapX:nn('a_dg',0,30,true)||0,pw:nn('a_dp',20,300,true),fill:$('a_df').checked,mets:dm,dias:Math.round(nn('a_dd',0,3650))},
-      ter:{mets:tm,dias:Math.round(nn('a_td',0,3650))},porUlt:ME.mat};
+      ter:{mets:tm,dias:Math.round(nn('a_td',0,3650))},acido:{dias:Math.round(nn('a_acd',1,365)),aviso:nn('a_aca',0,72)},porUlt:ME.mat};
     say('Salvando…','o');await setDoc(doc(db,C.cfg,'geral'),novo);CFG=mescla(DEF,novo);guardaLocal();say('Ajustes salvos. Valem para todos os computadores na próxima vez que o módulo for aberto.','o');
   }catch(e){say(e.code?'Não foi possível salvar: '+e.code:e.message)}}
 async function uso(){
@@ -536,7 +595,8 @@ async function uso(){
 // ---------- Entrada do módulo ----------
 export async function abrir(){
   css();VIEW='EMITIR';SEL=null;TEST=null;root.innerHTML='<div class="card">Carregando etiquetas…</div>';
-  await Promise.all([carregaCfg(),sincCat().catch(()=>{}),loadEst()]);
+  await Promise.all([carregaCfg(),sincCat().catch(()=>{}),loadEst(),loadAcido()]);
   render();enviaFila();
   clearInterval(TIMER);TIMER=setInterval(()=>{if(!$('etqBody')){clearInterval(TIMER);return}enviaFila()},120000);
+  clearInterval(ACTIMER);ACTIMER=setInterval(()=>{if(!$('etqBody')){clearInterval(ACTIMER);return}const a=$('acAv');if(a)a.outerHTML=avisoAcido();const b=$('ac_box');if(b&&b.innerHTML&&$('ac_form')&&$('ac_form').style.display==='none'){b.innerHTML=acBoxHtml();ligaAcBox()}},60000);
 }

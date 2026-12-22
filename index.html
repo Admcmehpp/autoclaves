@@ -64,41 +64,57 @@ details summary{cursor:pointer;font-weight:700}
 
 #folha{display:none}
 @page{size:A4;margin:6mm}
+#folha{font:10px/1.25 Arial,Helvetica,sans-serif;color:#000;background:#fff}
+#folha.medir{display:block;position:absolute;left:-10000px;top:0;visibility:hidden;zoom:1}
+#folha *{box-sizing:border-box;color:#000}
+#folha h1{font-size:13px;margin:0 0 2px}
+#folha h2{font-size:14px;margin:0 0 4mm}
+#folha .wrap{display:grid;grid-template-columns:1fr 40mm;gap:3mm;min-height:var(--alt,312mm)}
+#folha .L{display:flex;flex-direction:column}
+#folha .L .rod{margin-top:auto}
+#folha .lado{display:flex}
+#folha .hd{display:flex;align-items:center;gap:4mm}
+#folha .logo{height:13mm;width:auto}
+#folha table{width:100%;border-collapse:collapse}
+#folha td,#folha th{border:1px solid #000;padding:2px 4px;vertical-align:top;text-align:left}
+#folha th{background:#ddd}
+#folha .cb{font-size:12px}
+#folha .tipos{display:grid;grid-template-columns:1fr 1fr;gap:0 8px}
+#folha .op{display:block;white-space:nowrap}
+#folha .cols{columns:3;column-gap:3mm}
+#folha .setor td,#folha .setor th{font-size:9px;padding:1px 3px}
+#folha .setor{break-inside:avoid;margin-bottom:3px}
+#folha .box{border:1px solid #000;margin-top:2mm;padding:2px 4px;font-weight:bold}
+#folha .imp{flex:1;border:1px solid #000;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:bold}
+#folha .rod{margin-top:2mm;border-top:1px solid #000;padding-top:2px;font-size:8.5px;display:flex;justify-content:space-between;gap:6px}
+#folha .bdbox{width:144.4mm;height:144.4mm;border:1px solid #000;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:bold}
+#folha .bd{display:grid;grid-template-columns:146.7mm 1fr;gap:4mm;height:var(--alt,312mm)}
+#folha .bdL{display:flex;flex-direction:column}
+#folha .bdL .rod{margin-top:auto}
+#folha .fita{border:1px solid #000;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:bold}
+#folha .verso{break-before:page;page-break-before:always}
+#folha .etq{border:1px solid #000;height:120mm;margin-top:6mm;display:flex;align-items:center;justify-content:center;font-weight:bold;text-align:center}
 @media print{
  body{background:#fff!important;color:#000!important}
  body>*:not(#folha){display:none!important}
- #folha{display:block;font:10px/1.25 Arial,Helvetica,sans-serif;color:#000;background:#fff;zoom:.9}
- #folha *{box-sizing:border-box;color:#000}
- #folha h1{font-size:13px;margin:0 0 2px}
- #folha h2{font-size:14px;margin:0 0 4mm}
- #folha .wrap{display:grid;grid-template-columns:1fr 40mm;gap:3mm;min-height:312mm}
- #folha .L{display:flex;flex-direction:column}
- #folha .L .rod{margin-top:auto}
- #folha .lado{display:flex}
- #folha .hd{display:flex;align-items:center;gap:4mm}
- #folha .logo{height:13mm;width:auto}
- #folha table{width:100%;border-collapse:collapse}
- #folha td,#folha th{border:1px solid #000;padding:2px 4px;vertical-align:top;text-align:left}
- #folha th{background:#ddd}
- #folha .cb{font-size:12px}
- #folha .tipos{display:grid;grid-template-columns:1fr 1fr;gap:0 8px}
- #folha .op{display:block;white-space:nowrap}
- #folha .cols{columns:3;column-gap:3mm}
- #folha .setor td,#folha .setor th{font-size:9px;padding:1px 3px}
- #folha .setor{break-inside:avoid;margin-bottom:3px}
- #folha .box{border:1px solid #000;margin-top:2mm;padding:2px 4px;font-weight:bold}
- #folha .imp{flex:1;border:1px solid #000;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:bold}
- #folha .rod{margin-top:2mm;border-top:1px solid #000;padding-top:2px;font-size:8.5px;display:flex;justify-content:space-between;gap:6px}
- #folha .bdbox{width:144.4mm;height:144.4mm;border:1px solid #000;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:bold}
- #folha .bd{display:grid;grid-template-columns:146.7mm 1fr;gap:4mm;height:312mm}
- #folha .bdL{display:flex;flex-direction:column}
- #folha .bdL .rod{margin-top:auto}
- #folha .fita{border:1px solid #000;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:bold}
- #folha .verso{break-before:page;page-break-before:always}
- #folha .etq{border:1px solid #000;height:120mm;margin-top:6mm;display:flex;align-items:center;justify-content:center;font-weight:bold;text-align:center}
+ #folha{display:block;zoom:var(--z,.9);width:var(--w,auto)!important;position:static!important;visibility:visible!important}
 }
 </style></head><body>
 <header><div class="marca"><img id="logoH" alt="Complexo Pequeno Príncipe"><div><b>Sistema da CME</b><span>Central de Material e Esterilização</span></div></div><div class="quem"><span id="usr"></span> <button id="inicio" class="h">Início</button> <button id="sair" class="h">Sair</button></div></header>
 <main id="root"></main>
-<script type="importmap">{"imports":{"./core.js":"./core.js?v=20261222i","./autoclaves.js":"./autoclaves.js?v=20261222i","./termo.js":"./termo.js?v=20261222i","./etiquetas.js":"./etiquetas.js?v=20261222i","./consulta.js":"./consulta.js?v=20261222i","./firebase-config.js":"./firebase-config.js?v=20261222i"}}</script>
+<script>
+// Ajusta a folha impressa para caber em UMA folha A4: começa em 90% e reduz só o necessário (o verso do biológico continua na 2ª página).
+window.ajustaFolha=function(f){
+  var A=280,AL=282,mm=96/25.4,max=0.9,min=0.4,z=max,lo,hi,k; // A: altura usada na medida (com folga); AL: altura que a folha ocupa na página (A4 com margem de 6 mm = 285 mm)
+  // mede já com a escala aplicada (igual ao papel)
+  function cabe(t){f.style.zoom=t;f.style.width=(198/t)+'mm';var b=f.querySelector('.wrap,.bd');if(!b)return true;return b.getBoundingClientRect().height/mm<=A}
+  try{
+    f.classList.add('medir');f.style.setProperty('--alt','0mm');
+    if(!cabe(max)){lo=min;hi=max;for(k=0;k<10;k++){var m=(lo+hi)/2;if(cabe(m))lo=m;else hi=m}z=lo}
+  }catch(e){z=max}
+  f.classList.remove('medir');f.style.width='';f.style.zoom='';
+  f.style.setProperty('--z',z);f.style.setProperty('--w',(198/z)+'mm');f.style.setProperty('--alt',(AL/z)+'mm');
+  return z};
+</script>
+<script type="importmap">{"imports":{"./core.js":"./core.js?v=20261222j","./autoclaves.js":"./autoclaves.js?v=20261222j","./termo.js":"./termo.js?v=20261222j","./etiquetas.js":"./etiquetas.js?v=20261222j","./consulta.js":"./consulta.js?v=20261222j","./firebase-config.js":"./firebase-config.js?v=20261222j"}}</script>
 <script type="module">if(location.hash.indexOf('#e=')===0)import("./consulta.js");else import("./core.js");</script></body></html>

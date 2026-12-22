@@ -51,6 +51,19 @@ const listaSet=t=>[...new Set(String(t||'').split(/[;\n]/).map(x=>x.trim().repla
 // Planilha: "Nº", "Tamanho", "Nº e tamanho", "Nada" (e "Sim/Não" das versões anteriores) → código; null se não reconhecer
 function leIdent(t){const v=norm(t).replace(/[º°.]/g,'').replace(/\s+/g,' ').trim();if(!v||['nada','nao','-'].includes(v))return '';
   const num=v==='sim'||/^(n|no|num|numero)( |$)/.test(v),tam=/(^| )tam(anho)?( |$)/.test(v);return num&&tam?'AMBOS':num?'NUM':tam?'TAM':null}
+// Padroniza a escrita dos nomes: "PEÇA venturi" e "pEÇA venturi" viram "Peça Venturi".
+// Palavras de ligação ficam minúsculas (de, da, do, e, com...); siglas conhecidas ficam maiúsculas; palavras com número ficam como foram escritas.
+const SIGLAS=new Set(['CME','CC','UTI','UTIN','UTIP','UCI','PS','PA','RN','OPME','TQT','PCD','PVC','SNG','SNE','EV','ECG','EEG','USB','LED','CO2','O2','HD','RX','TC','RM','CPAP','BIPAP','VNI','VM','AMBU','PEEP','HPP','SUS','INOX','ORL','GO','CTI','SRPA','EPI','EPIS','DEA','CVC','PICC','PAM','TOT','LMA','VAP','UV','II','III','IV','VI','VII','VIII','IX','XI','XII']);
+const LIGA=new Set(['de','da','do','das','dos','e','com','para','em','a','o','as','os','na','no','nas','nos','por','sem','ao','aos','à','às','ou','p/','c/','s/']);
+function capPal(w,primeira){
+  if(!w)return w;
+  if(/\d/.test(w))return w;
+  const m=w.match(/^([^A-Za-zÀ-ÿ]*)([A-Za-zÀ-ÿ][\s\S]*?)([^A-Za-zÀ-ÿ]*)$/);if(!m)return w;
+  const [,ini,meio,fim]=m,lo=meio.toLocaleLowerCase('pt-BR'),up=meio.toLocaleUpperCase('pt-BR');
+  if(SIGLAS.has(up))return ini+up+fim;
+  if(!primeira&&!ini&&LIGA.has(lo))return ini+lo+fim;
+  return ini+lo.split('-').map(p=>p?p.charAt(0).toLocaleUpperCase('pt-BR')+p.slice(1):p).join('-')+fim}
+const padNome=t=>String(t||'').trim().replace(/\s+/g,' ').split(' ').map((w,i)=>capPal(w,i===0)).join(' ');
 // Tamanhos: separa por ponto e vírgula, linha ou vírgula (a vírgula entre dois números, como em 3,5, fica no tamanho)
 const tamLista=t=>[...new Set((Array.isArray(t)?t.join(';'):String(t||'')).split(/[;\n]|(?<!\d),|,(?!\d)/).map(x=>x.trim().replace(/\s+/g,' ')).filter(Boolean))].slice(0,40);
 const temFaixa=c=>Number.isInteger(c.numDe)&&Number.isInteger(c.numAte);
@@ -254,7 +267,7 @@ async function criaComNumero(d){
     tx.set(sr,{n});tx.set(cr,d)});
   bumpCat();return n}
 async function solicitaItem(){
-  const x=$('t_msgNovo'),nm=$('t_nin').value.trim().replace(/\s+/g,' '),st=$('t_nis').value.trim(),prog=$('t_prog').value;
+  const x=$('t_msgNovo'),nm=padNome($('t_nin').value),st=$('t_nis').value.trim(),prog=$('t_prog').value;
   if(nm.length<2)return x.textContent='Informe o nome do item.';
   if(!st)return x.textContent='Escolha o setor.';
   try{await sincCat()}catch(e){}
@@ -548,7 +561,7 @@ function editar(cod){
   $('t_msg2').textContent=(stOf(c)==='PENDENTE'?'Revise os dados e os programas e clique em "Cadastrar item" para aprovar com os ajustes.':'Altere o que precisar e clique em "Cadastrar item".')+(fora.length?' Atenção: este item estava liberado para programa(s) que não existem mais na lista: '+fora.join(', ')+'.':'');
   $('t_fcad').scrollIntoView({behavior:'smooth'})}
 async function addCat(){
-  if(!n2())return;const x=$('t_msg2'),i=$('t_in2').value.trim().replace(/\s+/g,' '),sts=leForm(),s=sts[0]||'';let c=$('t_ic2').value.trim();
+  if(!n2())return;const x=$('t_msg2'),i=padNome($('t_in2').value);if(i)$('t_in2').value=i;const sts=leForm(),s=sts[0]||'';let c=$('t_ic2').value.trim();
   const pr=[...document.querySelectorAll('.tck:checked')].map(k=>k.value);
   if(!i)return x.textContent='Informe a descrição do item.';
   if(!s)return x.textContent='Marque ao menos um setor.';
@@ -608,7 +621,7 @@ async function lePlanilha(){
     if(ci.item<0)return x.textContent='Não encontrei a coluna "Descrição" na primeira linha. Use o modelo.';
     const erros=[],vistos=new Set();
     rows.slice(1).forEach((r,j)=>{
-      const g=k=>ci[k]<0?'':String(r[ci[k]]??'').trim(),lin=j+2,item=g('item').replace(/\s+/g,' '),sts=listaSet(g('setor')),setor=sts[0]||'',cod=g('cod').replace(/\s+/g,'');
+      const g=k=>ci[k]<0?'':String(r[ci[k]]??'').trim(),lin=j+2,item=padNome(g('item')),sts=listaSet(g('setor')).map(padNome),setor=sts[0]||'',cod=g('cod').replace(/\s+/g,'');
       if(!item&&!setor&&!cod)return;
       const e=[];if(!item)e.push('sem descrição');if(!setor)e.push('sem setor');
       const pr=[];g('prog').split(/[;\n]/).map(v=>v.trim()).filter(Boolean).forEach(v=>{const m=progsCad().find(p=>norm(p)===norm(v));if(m){if(!pr.includes(m))pr.push(m)}else e.push('programa "'+v+'" não existe')});
@@ -644,7 +657,7 @@ async function gravaSetores(l,txt){
   try{await setDoc(doc(db,C.config,'setores'),{lista:l,por:ME.mat,em:serverTimestamp()});SETORES=l;SETPROPRIO=true;aud('SETORES',txt);await renderCad();$('t_msg5').textContent=txt}
   catch(e){$('t_msg5').textContent='Erro: '+erro(e)}}
 async function addSetor(){
-  const n=$('t_sn').value.trim().replace(/\s+/g,' '),x=$('t_msg5');if(!n)return x.textContent='Informe o nome do setor.';
+  const n=padNome($('t_sn').value),x=$('t_msg5');if(!n)return x.textContent='Informe o nome do setor.';
   if(SETORES.some(y=>norm(y)===norm(n)))return x.textContent='Esse setor já existe.';
   await gravaSetores([...SETORES,n].sort((a,b)=>a.localeCompare(b,'pt-BR')),'Setor "'+n+'" adicionado.')}
 async function tiraSetor(n){

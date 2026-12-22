@@ -93,6 +93,7 @@ details summary{cursor:pointer;font-weight:700}
 #folha .bdL .rod{margin-top:auto}
 #folha .fita{border:1px solid #000;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:bold}
 #folha .verso{break-before:page;page-break-before:always}
+#folha .wrap+.wrap{break-before:page;page-break-before:always}
 #folha .etq{border:1px solid #000;height:120mm;margin-top:6mm;display:flex;align-items:center;justify-content:center;font-weight:bold;text-align:center}
 @media print{
  body{background:#fff!important;color:#000!important}
@@ -107,7 +108,7 @@ details summary{cursor:pointer;font-weight:700}
 window.ajustaFolha=function(f){
   var A=280,AL=282,mm=96/25.4,max=0.9,min=0.4,z=max,lo,hi,k; // A: altura usada na medida (com folga); AL: altura que a folha ocupa na página (A4 com margem de 6 mm = 285 mm)
   // mede já com a escala aplicada (igual ao papel)
-  function cabe(t){f.style.zoom=t;f.style.width=(198/t)+'mm';var b=f.querySelector('.wrap,.bd');if(!b)return true;return b.getBoundingClientRect().height/mm<=A}
+  function cabe(t){f.style.zoom=t;f.style.width=(198/t)+'mm';var l=f.querySelectorAll('.wrap,.bd'),i;for(i=0;i<l.length;i++)if(l[i].getBoundingClientRect().height/mm>A)return false;return true}
   try{
     f.classList.add('medir');f.style.setProperty('--alt','0mm');
     if(!cabe(max)){lo=min;hi=max;for(k=0;k<10;k++){var m=(lo+hi)/2;if(cabe(m))lo=m;else hi=m}z=lo}
@@ -116,5 +117,5 @@ window.ajustaFolha=function(f){
   f.style.setProperty('--z',z);f.style.setProperty('--w',(198/z)+'mm');f.style.setProperty('--alt',(AL/z)+'mm');
   return z};
 </script>
-<script type="importmap">{"imports":{"./core.js":"./core.js?v=20261222j","./autoclaves.js":"./autoclaves.js?v=20261222j","./termo.js":"./termo.js?v=20261222j","./etiquetas.js":"./etiquetas.js?v=20261222j","./consulta.js":"./consulta.js?v=20261222j","./firebase-config.js":"./firebase-config.js?v=20261222j"}}</script>
+<script type="importmap">{"imports":{"./core.js":"./core.js?v=20261222k","./autoclaves.js":"./autoclaves.js?v=20261222k","./termo.js":"./termo.js?v=20261222k","./etiquetas.js":"./etiquetas.js?v=20261222k","./consulta.js":"./consulta.js?v=20261222k","./firebase-config.js":"./firebase-config.js?v=20261222k"}}</script>
 <script type="module">if(location.hash.indexOf('#e=')===0)import("./consulta.js");else import("./core.js");</script></body></html>

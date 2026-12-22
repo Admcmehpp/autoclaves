@@ -5,6 +5,7 @@
 import {signOut} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {doc,getDoc,getDocs,setDoc,addDoc,deleteDoc,collection,runTransaction,serverTimestamp,query,where,orderBy} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import {$,LOGO,ME,auth,civil,dataHora,db,dtc,esc,lblDia,msg,norm,now,root,setAviso,sp,tm} from './core.js';
+import {TST,cn,bloqTeste,faixaTeste,ligaTeste} from './teste.js';
 
 // ---------- Ajustes (altere aqui, no código) ----------
 const MAQS=[{id:'TERMO_01',nome:'Termo 01'},{id:'TERMO_02',nome:'Termo 02'}];
@@ -19,7 +20,7 @@ const PROG_TESTE='Ciclo de teste (manutenção)'; // aparece só quando o execut
 const FALHAS=['Alarme ou falha da máquina','Teste de limpeza reprovado','Parâmetro fora do padrão na fita','Falta de energia','Falta de água ou de insumo','Carga mal posicionada','Outro'];
 const TURNOS=['Dia 1','Noite 1','Dia 2','Noite 2'];
 const ANCORA=Date.UTC(2026,11,20)/864e5; // mesma escala das autoclaves: 20/12/2026 é dia do grupo 1
-const C={ciclos:'termo_ciclos',estado:'termo_estado',itens:'termo_itens',config:'termo_config',aud:'termo_auditoria'};
+const C={get ciclos(){return cn('termo_ciclos')},get estado(){return cn('termo_estado')},itens:'termo_itens',config:'termo_config',get aud(){return cn('termo_auditoria')}};
 const XLSXURL='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/xlsx.mjs';
 
 // ---------- Estado da tela ----------
@@ -109,7 +110,7 @@ function avisoN2(){
   a.style.display=t.length?'block':'none';a.textContent=t.join(' ')}
 
 // ---------- Abas ----------
-function tabsHtml(){return `<div id="tabs">${MAQS.map(m=>`<button class="${!VIEW&&m.id===M.id?'on':''}" data-t="${m.id}">${m.nome}<small>Termodesinfectora</small></button>`).join('')}${n2()?`<button class="${VIEW==='CAD'?'on':''}" data-t="CAD">Cadastro<small>Itens, programas e setores</small></button><button class="${VIEW==='IND'?'on':''}" data-t="IND">Indicadores<small>Painel, falhas e Excel</small></button>`:''}</div>`}
+function tabsHtml(){setTimeout(()=>ligaTeste(()=>abrir()),0);return `${faixaTeste()}<div id="tabs">${MAQS.map(m=>`<button class="${!VIEW&&m.id===M.id?'on':''}" data-t="${m.id}">${m.nome}<small>Termodesinfectora</small></button>`).join('')}${n2()?`<button class="${VIEW==='CAD'?'on':''}" data-t="CAD">Cadastro<small>Itens, programas e setores</small></button><button class="${VIEW==='IND'?'on':''}" data-t="IND">Indicadores<small>Painel, falhas e Excel</small></button>`:''}</div>`}
 function bindTabs(){document.querySelectorAll('#tabs button[data-t]').forEach(b=>b.onclick=async()=>{
   const t=b.dataset.t;if(t==='CAD')return renderCad();if(t==='IND')return renderInd();
   VIEW='';M=MAQS.find(m=>m.id===t)||MAQS[0];itens=[];ULT='';
@@ -266,7 +267,7 @@ async function criaComNumero(d){
     const cr=doc(db,C.itens,String(n));if((await tx.get(cr)).exists())throw new Error('Esse número acabou de ser usado. Tente de novo.');
     tx.set(sr,{n});tx.set(cr,d)});
   bumpCat();return n}
-async function solicitaItem(){
+async function solicitaItem(){if(bloqTeste())return;
   const x=$('t_msgNovo'),nm=padNome($('t_nin').value),st=$('t_nis').value.trim(),prog=$('t_prog').value;
   if(nm.length<2)return x.textContent='Informe o nome do item.';
   if(!st)return x.textContent='Escolha o setor.';
@@ -382,7 +383,7 @@ async function salvar(){
         tx.set(doc(db,C.ciclos,idCiclo(MANUAL,loteL)),{maquina:MANUAL.nome,maqId:MANUAL.id,lote:loteL,programa:PROG_MANUAL,executor:'CME',turno:p.turno,matricula:p.mat,operador:op,registradoPor:ME.mat,
           itens:mapIts(itsL),total:itsL.reduce((s,i)=>s+ +i.qtd,0),status:'CONCLUIDO',abaOrigem:M.nome,separadoDe:{maqId:M.id,maquina:M.nome,programa:p.prog,...(lote?{lote}:{})},criadoEm:serverTimestamp()})}
     });
-    if(fora)try{await addDoc(collection(db,'auditoria'),{criadoEm:serverTimestamp(),autoclave:L.nome,lote,matricula:ME.mat,acao:'LOTE_FORA_SEQUENCIA',detalhe:'Administrador lançou o lote '+lote+' (o próximo da sequência era '+fora+')'})}catch(e){}
+    if(fora)try{await addDoc(collection(db,cn('auditoria')),{criadoEm:serverTimestamp(),autoclave:L.nome,lote,matricula:ME.mat,acao:'LOTE_FORA_SEQUENCIA',detalhe:'Administrador lançou o lote '+lote+' (o próximo da sequência era '+fora+')'})}catch(e){}
     const fl=[];if(lote){const sn=await getDoc(doc(db,C.ciclos,idCiclo(L,lote)));if(sn.exists())fl.push(sn.data())}
     if(loteL){const sl=await getDoc(doc(db,C.ciclos,idCiclo(MANUAL,loteL)));if(sl.exists())fl.push(sl.data())}
     itens=[];ULT='';await loadEst();render();
@@ -403,7 +404,7 @@ async function sinalizaFalha(){
     aud('FALHA_SINALIZADA',mf+(obs?' | '+obs:''),{maquina:M.nome,lote:+l});
     await contaPend();render();msg('Falha sinalizada no lote '+l+'. Aguardando a revisão do enfermeiro.','o');
   }catch(err){msg(erro(err))}}
-async function salvaProgs(){
+async function salvaProgs(){if(bloqTeste())return;
   const l=[...new Set($('t_pl').value.split(/\r?\n/).map(x=>x.trim().replace(/\s+/g,' ')).filter(Boolean))].filter(x=>x!==PROG_MANUAL),x=$('t_pmsg');
   if(!l.length)return x.textContent='Informe ao menos um programa.';
   if(l.includes(PROG_TESTE))return x.textContent='"'+PROG_TESTE+'" já existe para a Engenharia clínica; tire essa linha.';
@@ -462,8 +463,8 @@ function folha(c,reimp){
    <div class="box" style="height:15mm">Carimbo + Assinatura Enfermeiro:</div>
    <div class="rod"><span>${esc(FORM)}</span><span>Reg.: ${esc(reg)}</span></div>
   </div><div class="lado"><div class="imp">${man?'LIMPEZA MANUAL<br>SEM FITA':'FITA PARAMÉTRICA<br>GRAMPEAR AQUI'}</div></div></div>`}
-function imprimirVarios(l,reimp){let f=$('folha');if(!f){f=document.createElement('div');f.id='folha';document.body.appendChild(f)}f.innerHTML=l.map(c=>folha(c,reimp)).join('');try{if(window.ajustaFolha)window.ajustaFolha(f)}catch(e){}setTimeout(()=>window.print(),200)}
-function imprimir(c,reimp){let f=$('folha');if(!f){f=document.createElement('div');f.id='folha';document.body.appendChild(f)}f.innerHTML=folha(c,reimp);try{if(window.ajustaFolha)window.ajustaFolha(f)}catch(e){}setTimeout(()=>window.print(),200)}
+function imprimirVarios(l,reimp){let f=$('folha');if(!f){f=document.createElement('div');f.id='folha';document.body.appendChild(f)}f.innerHTML=l.map(c=>folha(c,reimp)).join('');f.classList.toggle('tst',TST());try{if(window.ajustaFolha)window.ajustaFolha(f)}catch(e){}setTimeout(()=>window.print(),200)}
+function imprimir(c,reimp){let f=$('folha');if(!f){f=document.createElement('div');f.id='folha';document.body.appendChild(f)}f.innerHTML=folha(c,reimp);f.classList.toggle('tst',TST());try{if(window.ajustaFolha)window.ajustaFolha(f)}catch(e){}setTimeout(()=>window.print(),200)}
 async function reimprimir(n,onde){
   n=String(n||'').trim();if(!/^\d+$/.test(n))return msg('Informe o número do lote para reimprimir.');
   const L=LOCAIS.find(x=>x.id===onde)||M,nm=L.id===MANUAL.id?'limpeza manual':L.nome;
@@ -478,7 +479,7 @@ function barraSel(){
   const b=$('t_delbar');if(!b)return;[...SEL].forEach(c=>{if(!CADS.some(y=>y.codigo===c))SEL.delete(c)});
   const all=$('t_sall');if(all)all.checked=LVIS.length>0&&LVIS.every(c=>SEL.has(c));
   b.innerHTML=SEL.size?`<div class="aviso" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0"><span>${SEL.size} item(ns) selecionado(s)</span><button class="btn mini" data-sel="apaga" type="button" style="background:#b3261e">Apagar selecionados</button><button class="btn mini sec" data-sel="limpa" type="button">Limpar seleção</button></div>`:''}
-async function apagaItens(cods){
+async function apagaItens(cods){if(bloqTeste())return;
   if(ME.perfil==='OPERADOR')return;
   const l=cods.map(c=>CADS.find(y=>y.codigo===c)).filter(Boolean),x=$('t_msgc');if(!l.length)return;
   const nomes=l.slice(0,15).map(c=>'nº '+c.codigo+' · '+c.item).join('\n')+(l.length>15?'\n… e mais '+(l.length-15):'');
@@ -560,7 +561,7 @@ function editar(cod){
   const fora=(c.programas||[]).filter(p=>!progsCad().includes(p));
   $('t_msg2').textContent=(stOf(c)==='PENDENTE'?'Revise os dados e os programas e clique em "Cadastrar item" para aprovar com os ajustes.':'Altere o que precisar e clique em "Cadastrar item".')+(fora.length?' Atenção: este item estava liberado para programa(s) que não existem mais na lista: '+fora.join(', ')+'.':'');
   $('t_fcad').scrollIntoView({behavior:'smooth'})}
-async function addCat(){
+async function addCat(){if(bloqTeste())return;
   if(!n2())return;const x=$('t_msg2'),i=padNome($('t_in2').value);if(i)$('t_in2').value=i;const sts=leForm(),s=sts[0]||'';let c=$('t_ic2').value.trim();
   const pr=[...document.querySelectorAll('.tck:checked')].map(k=>k.value);
   if(!i)return x.textContent='Informe a descrição do item.';
@@ -577,7 +578,7 @@ async function addCat(){
     aud('CADASTRO_ITEM',c+' · '+i+' · '+pr.join(', '));
     await renderCad();$('t_msg2').textContent='Item nº '+c+' cadastrado e aprovado. Liberado para: '+pr.join(', ')+'.';
   }catch(e){x.textContent='Erro: '+erro(e)}}
-async function decidir(cod,st){
+async function decidir(cod,st){if(bloqTeste())return;
   if(!n2())return;let mot='';
   const c=CADS.find(y=>y.codigo===cod);if(!c)return;
   if(st==='APROVADO'&&!(c.programas||[]).length){editar(cod);$('t_msg2').textContent='Este item não tem programa marcado. Marque os programas e clique em "Cadastrar item" para aprovar.';return}
@@ -643,7 +644,7 @@ async function lePlanilha(){
     x.innerHTML=esc(t)+(nv+at?`<br><button class="btn" id="t_impok" type="button" style="margin-top:8px">Importar ${nv+at} item(ns)</button>`:'');
     if($('t_impok'))$('t_impok').onclick=importa;
   }catch(e){x.textContent='Não consegui ler o arquivo: '+(e.message||e)}}
-async function importa(){
+async function importa(){if(bloqTeste())return;
   const l=IMP.filter(i=>i.acao!=='PULA'),x=$('t_imp');if(!l.length||!confirm('Importar '+l.length+' item(ns) já aprovados?'))return;
   let ok=0;const er=[];
   for(const[j,i]of l.entries()){x.textContent='Importando '+(j+1)+' de '+l.length+'…';
@@ -656,11 +657,11 @@ function listaSetores(){const b=$('t_slist');if(b)b.innerHTML=SETORES.length?SET
 async function gravaSetores(l,txt){
   try{await setDoc(doc(db,C.config,'setores'),{lista:l,por:ME.mat,em:serverTimestamp()});SETORES=l;SETPROPRIO=true;aud('SETORES',txt);await renderCad();$('t_msg5').textContent=txt}
   catch(e){$('t_msg5').textContent='Erro: '+erro(e)}}
-async function addSetor(){
+async function addSetor(){if(bloqTeste())return;
   const n=padNome($('t_sn').value),x=$('t_msg5');if(!n)return x.textContent='Informe o nome do setor.';
   if(SETORES.some(y=>norm(y)===norm(n)))return x.textContent='Esse setor já existe.';
   await gravaSetores([...SETORES,n].sort((a,b)=>a.localeCompare(b,'pt-BR')),'Setor "'+n+'" adicionado.')}
-async function tiraSetor(n){
+async function tiraSetor(n){if(bloqTeste())return;
   if(!confirm('Remover o setor "'+n+'" da lista da termodesinfectora?\n\nOs itens já cadastrados continuam com esse nome.'))return;
   await gravaSetores(SETORES.filter(y=>y!==n),'Setor "'+n+'" removido.')}
 

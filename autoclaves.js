@@ -121,7 +121,7 @@ function render(){
   </details>
   <div class="card"><h2>Identificação do ciclo</h2><div class="g">
    <div><label for="mat">Matrícula do operador (digite ou bipe)</label><input id="mat" autocomplete="off" inputmode="numeric"><div id="nomeOp"></div></div>
-   <div><label for="lote">Lote (próximo: ${(e.lote||0)+1})</label><input id="lote" value="${(e.lote||0)+1}" inputmode="numeric"></div>
+   <div><label for="lote">Lote (próximo: ${(e.lote||0)+1})</label><input id="lote" value="${(e.lote||0)+1}" inputmode="numeric" ${ME.perfil==='ADMIN'?'':'readonly style="background:var(--bg2,#eef1f5);cursor:not-allowed" title="Lote automático: segue a sequência da máquina"'}>${ME.perfil==='ADMIN'?'<div style="font-size:12px;color:var(--mut);margin-top:3px">Administrador: pode lançar qualquer lote (fora da sequência). O sistema não deixa repetir um lote já salvo.</div>':'<div style="font-size:12px;color:var(--mut);margin-top:3px">Lote automático, na sequência da máquina. Só o administrador altera.</div>'}</div>
    <div><label for="tipo">Tipo de ciclo</label><select id="tipo">${op}</select></div>
    <div><label for="exe">Executor</label><select id="exe"><option value="CME">CME</option><option value="ENGENHARIA">Engenharia clínica</option><option value="CONTINGENCIA">Contingência (outro hospital)</option></select></div>
    <div id="hospBox" class="h"><label for="hosp">Hospital atendido (opcional)</label><input id="hosp" maxlength="60" autocomplete="off"></div>
@@ -273,8 +273,10 @@ function validar(p,e,vapor){
   if(retro){if(ME.perfil!=='ADMIN')E('Só o administrador faz lançamento retroativo.');
     if(!(retro<=now()))E('A data e hora do lançamento retroativo não pode estar no futuro.');
     if(retro<now()-7*864e5)E('Lançamento retroativo só vale para os últimos 7 dias.');
-    if(!/^\d+$/.test(p.lote)||+p.lote<1||+p.lote>prox)E('Lote incorreto. Para lançamento retroativo use um lote até '+prox+' (o número da folha).')}
+    if(!/^\d+$/.test(p.lote)||+p.lote<1)E('Lote incorreto. Informe o número do lote da folha.')}
+  else if(ME.perfil==='ADMIN'){if(!/^\d+$/.test(p.lote)||+p.lote<1)E('Lote incorreto. Informe um número de lote.')}
   else if(!/^\d+$/.test(p.lote)||+p.lote!==prox)E('Lote incorreto. O próximo lote é '+prox+'.');
+  const foraSeq=!retro&&ME.perfil==='ADMIN'&&/^\d+$/.test(p.lote)&&+p.lote!==prox;
   if(!p.turno)E('Informe o turno.');
   if(!TIPOS[A.tipo][p.tipo])E('Tipo de ciclo inválido.');
   if(!mat&&(total||bio||p.pcd))E('Este ciclo não usa itens, PCD nem biológico.');
@@ -296,6 +298,7 @@ function validar(p,e,vapor){
   if(vapor&&(carga||val)&&(bd==null||bd<=0))bloq.push('Bowie-Dick vencido ou não realizado');
   if(!vapor&&carga&&(vz==null||vz<=0))bloq.push('Teste de vazamento vencido ou não realizado (obrigatório a cada 24 h)');
   if(carga&&!val&&(vl==null||vl<=0))bloq.push('Validação com biológico vencida ou não realizada');}
+  if(foraSeq)aud.push(['LOTE_FORA_SEQUENCIA','Administrador lançou o lote '+p.lote+' (o próximo da sequência era '+prox+')'+(+p.lote>prox?'; a numeração segue a partir do '+(+p.lote+1):'; a numeração não muda')]);
   if(retro)aud.push(['RETROATIVO','Lançamento retroativo de '+dataHora(retro)+' | lote '+p.lote+' | '+TIPOS[A.tipo][p.tipo]+(p.just?' | '+p.just:'')]);
   if(!retro&&val&&vapor&&e.cargaAposBowie)E('Já houve carga depois do último Bowie-Dick. Use outro motivo para o biológico.');
   if(bloq.length){if(!pode||!p.just)E('BLOQUEADO: '+bloq.join('; ')+(pode?'. Informe a justificativa de liberação.':'. Chame um enfermeiro para liberar.'));aud.push(['LIBERACAO',bloq.join('; ')+' | '+p.just])}
@@ -308,6 +311,8 @@ async function salvar(){
   const rtv=$('retro')?$('retro').value:'',rt=rtv?new Date(rtv).getTime():0;
   if(rtv&&!(rt>0))return msg('Data e hora do retroativo inválidas.');
   if(rt&&!confirm('LANÇAMENTO RETROATIVO\n\nO ciclo será registrado com a data e hora '+dataHora(rt)+'.\nConfira o lote e o turno.\n\nOK = lançar\nCancelar = voltar'))return;
+  if(ME.perfil==='ADMIN'){const px=(+(EST[A.id]||{}).lote||0)+1,lv=+($('lote').value||'').trim();
+    if(/^\d+$/.test(($('lote').value||'').trim())&&lv!==px&&!confirm('LOTE FORA DA SEQUÊNCIA\n\nO próximo lote da '+A.nome+' é '+px+' e você vai lançar o lote '+lv+'.\n'+(lv>px?'Depois deste, a numeração segue a partir do '+(lv+1)+'.':'A numeração continua no '+px+' (não volta).')+'\nFica registrado na auditoria.\n\nOK = lançar\nCancelar = voltar'))return}
   if(!rt){const pr=PAR[A.nome];if(pr&&!confirm('Esta autoclave está registrada como PARADA ('+pr.motivo+').\n\nRegistrar o ciclo mesmo assim?'))return}
   const v=A.tipo==='VAPOR',tipo=$('tipo').value,eng=$('exe').value==='ENGENHARIA',carga=!!CARGA[tipo]&&!eng,e0=EST[A.id]||{},q=L(e0.tQuente,CFG.quente);
   let ciente=false;
@@ -329,7 +334,7 @@ async function salvar(){
       if(!cs.exists()||cs.data().ativo===false)throw new Error('Matrícula do operador não cadastrada.');
       const e=es.exists()?es.data():{};r=validar(p,e,v);
       const cr=doc(db,'ciclos',A.id+'_'+String(p.lote).padStart(6,'0'));
-      if(p.retro&&(await tx.get(cr)).exists())throw new Error('O lote '+p.lote+' da '+A.nome+' já está registrado no sistema. Confira o número na folha.');
+      if((p.retro||ME.perfil==='ADMIN')&&(await tx.get(cr)).exists())throw new Error('O lote '+p.lote+' da '+A.nome+' já está registrado no sistema. Confira o número na folha.');
       const rt=p.retro,tsx=rt?new Date(rt):serverTimestamp(),mais=k=>!rt||!e[k]||rt>e[k].toMillis();
       const n={lote:Math.max(+p.lote,e.lote||0),atualizadoEm:serverTimestamp()};
       if(r.pcd)n.pcd=r.pcd;
@@ -354,7 +359,8 @@ async function salvar(){
   }catch(err){
     const t=String(err.message||err);if(t==='CIENTE')return msg('Confirme a ciência do alerta de 2h30 para salvar.');
     if(t.includes('BLOQUEADO')&&ME.perfil!=='OPERADOR')$('lib').className='card';
-    msg(t.includes('permission')?'Sem permissão para salvar. Entre novamente.':t)}
+    if(ME.perfil!=='ADMIN'&&t.startsWith('Lote incorreto'))loadEst().then(()=>{const l=$('lote');if(l){l.value=(+(EST[A.id]||{}).lote||0)+1}}).catch(()=>{});
+    msg(t.includes('permission')?'Sem permissão para salvar. Entre novamente.':t.startsWith('Lote incorreto')&&ME.perfil!=='ADMIN'?'Outro ciclo foi salvo nesta máquina enquanto você preenchia. O lote foi atualizado para o próximo: confira com o número da máquina e salve de novo.':t)}
 }
 
 async function trocarPcd(){

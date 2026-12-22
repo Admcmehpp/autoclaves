@@ -33,6 +33,9 @@ const ehManual=c=>c&&(c.maqId===MANUAL.id||c.programa===PROG_MANUAL);
 const progsCad=()=>[...PROGS,PROG_MANUAL]; // programas que podem ser marcados no cadastro do item
 // Item pode ir neste programa? (item aguardando aprovação passa; o enfermeiro confere na aprovação)
 const liberado=(i,prog)=>i.pend||(i.progs||[]).includes(prog);
+// Item proibido no programa da máquina, mas liberado na limpeza manual: entra no mesmo lançamento e, ao salvar, vai para um ciclo de limpeza manual separado
+const vaiManual=(i,prog)=>!!prog&&prog!==PROG_MANUAL&&prog!==PROG_TESTE&&!liberado(i,prog)&&(i.progs||[]).includes(PROG_MANUAL);
+const cVai=(c,prog)=>vaiManual({pend:c.status==='PENDENTE',progs:c.programas||[]},prog);
 // Peças com número (ex.: espaçador de TQT nº 15): cada peça é uma linha e tem a sua contagem de usos
 const refId=r=>String(r||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toUpperCase().replace(/[^0-9A-Z_-]+/g,'-').slice(0,40);
 const simNao=v=>['sim','s','x','1','true','verdadeiro'].includes(norm(v));
@@ -144,7 +147,7 @@ function render(){
   $('t_scan').addEventListener('keydown',x=>{if(x.key==='Enter'){x.preventDefault();addItem($('t_scan').value.trim());$('t_scan').value=''}});
   $('t_scan').addEventListener('input',()=>{PEND=null;previa()});$('t_sq').addEventListener('input',previa);
   ligaQtd($('t_sq'),()=>PEND,c=>{PEND=null;poe(c,qtdSq())},()=>$('t_scan').focus(),t=>{$('previa').innerHTML='<b style="color:var(--er)">'+esc(t)+'</b>'});
-  $('t_lupa').onclick=()=>{const pr=$('t_prog').value;abreBusca($('t_busca'),[...CAT,...CATP],c=>escolhe(c),c=>c.status!=='PENDENTE'&&!(c.programas||[]).includes(pr)?'não liberado para "'+pr+'"':'')};
+  $('t_lupa').onclick=()=>{const pr=$('t_prog').value;abreBusca($('t_busca'),[...CAT,...CATP],c=>escolhe(c),c=>c.status!=='PENDENTE'&&!(c.programas||[]).includes(pr)&&!cVai(c,pr)?'não liberado para "'+pr+'"':'')};
   $('t_abreNovo').onclick=()=>abreNovo('');$('t_fechaNovo').onclick=()=>{$('t_novo').style.display='none'};$('t_envNovo').onclick=solicitaItem;
   $('t_sug').onclick=ev=>{const b=ev.target.closest('button[data-cod]');if(b){const c=[...CAT,...CATP].find(y=>String(y.codigo)===b.dataset.cod);if(c)escolhe(c)}};
   $('t_salvar').onclick=salvar;$('t_fbtn').onclick=sinalizaFalha;
@@ -172,9 +175,9 @@ async function nomeOp(){
 function proxCampo(){if(!$('t_prog').value)return $('t_prog').focus();if($('t_ic').style.display!=='none')$('t_scan').focus();else $('t_salvar').focus()}
 // Item escolhido: o cursor vai para a quantidade; Enter na quantidade lança e volta para o próximo item
 let PEND=null;
-function escolhe(c){const prog=$('t_prog').value;if(c.status!=='PENDENTE'&&!(c.programas||[]).includes(prog)){PEND=null;return naoLib(c,prog)}
+function escolhe(c){const prog=$('t_prog').value;if(c.status!=='PENDENTE'&&!(c.programas||[]).includes(prog)&&!cVai(c,prog)){PEND=null;return naoLib(c,prog)}
   PEND=c;$('t_sug').innerHTML='';const b=$('t_busca');if(b)b.style.display='none';$('t_scan').value='';
-  $('previa').innerHTML=`→ <b>${esc(c.item)}</b> · ${esc(setsOf(c).join(', ')||'sem setor')} · <b>digite a quantidade e tecle Enter</b>${infoCad(c)?'<br><span style="color:var(--wr);font-weight:600">'+esc(infoCad(c))+'</span>':''}`;
+  $('previa').innerHTML=`→ <b>${esc(c.item)}</b> · ${esc(setsOf(c).join(', ')||'sem setor')} · <b>digite a quantidade e tecle Enter</b>${cVai(c,prog)?'<br><b style="color:#8a5a00">Proibido em "'+esc(prog)+'": vai para a LIMPEZA E DESINFECÇÃO MANUAL (folha separada).</b>':''}${infoCad(c)?'<br><span style="color:var(--wr);font-weight:600">'+esc(infoCad(c))+'</span>':''}`;
   const q=$('t_sq');q.value=1;q.focus();q.select()}
 // ---------- Itens ----------
 function achaItem(v){
@@ -189,7 +192,7 @@ const qtdSq=()=>{const e=$('t_sq'),v=Math.floor(+(e&&e.value)||1);return Math.ma
 function previa(){
   const p=$('previa');if(!p)return;if(PEND)return;const v=($('t_scan').value||'').trim();if(v.length<2){p.textContent='';return}
   const r=achaItem(v),q=qtdSq(),prog=$('t_prog').value;
-  if(r.length===1){const c=r[0],ok=c.status==='PENDENTE'||(c.programas||[]).includes(prog);
+  if(r.length===1){const c=r[0],ok=c.status==='PENDENTE'||(c.programas||[]).includes(prog)||cVai(c,prog);
     p.innerHTML=`→ <b>${esc(c.item)}</b> · ${esc(setsOf(c).join(', ')||'sem setor')} · quantidade a lançar: <span class="big">${q}</span>${ok?'':' · <b style="color:var(--er)">não liberado para "'+esc(prog)+'"</b>'}${infoCad(c)?'<br><span style="color:var(--wr);font-weight:600">'+esc(infoCad(c))+'</span>':''}`;return}
   p.innerHTML=r.length>1?r.length+' itens parecidos. Continue digitando ou tecle Enter para escolher.':'Nenhum item encontrado. Tecle Enter para solicitar o cadastro.'}
 function naoLib(c,prog){
@@ -198,7 +201,7 @@ function naoLib(c,prog){
   $('previa').textContent='';$('t_sug').innerHTML='';$('t_scan').focus()}
 function poe(c,q){
   const prog=$('t_prog').value,pend=c.status==='PENDENTE';
-  if(!pend&&!(c.programas||[]).includes(prog))return naoLib(c,prog);
+  if(!pend&&!(c.programas||[]).includes(prog)&&!cVai(c,prog))return naoLib(c,prog);
   q=q||qtdSq();
   if(q>=30&&!confirm('Lançar '+q+' unidades de "'+c.item+'"?\n\nConfira se a quantidade está certa.'))return;
   if(porPeca(c)&&!pend){
@@ -276,7 +279,7 @@ function lista(){
   t.innerHTML=itens.length?'<tr><th>Item</th><th>Setor</th><th>Qtd / nº da peça</th><th></th></tr>'+itens.map((i,k)=>{n+=+i.qtd||0;
     const tamCel=i.pedeTam?((i.tamanhos||[]).length?`<select class="ttm" data-k="${k}" style="width:130px;min-height:36px"><option value="">tamanho…</option>${i.tamanhos.map(t=>`<option ${t===i.tam?'selected':''}>${esc(t)}</option>`).join('')}</select>`:`<input class="ttm" data-k="${k}" value="${esc(i.tam)}" placeholder="tamanho" maxlength="20" autocomplete="off" style="width:110px;min-height:36px">`):'';
   const cel=porPeca(i)?(i.pedeRef?`<input class="trf" data-k="${k}" value="${esc(i.ref)}" placeholder="nº da peça" maxlength="30" autocomplete="off" style="width:130px;min-height:36px"> `:'')+tamCel+' '+(i.pedeRef?faixaLin(i):''):`<input type="number" min="1" value="${i.qtd}" data-k="${k}" class="q tq">`;
-    return `<tr class="${i.item===ULT?'ult':''}"><td>${esc(i.item)}${i.pend?' <span class="tag" style="background:#8a5a00;color:#fff">aguardando aprovação do cadastro</span>':''}${liberado(i,prog)?'':' <span class="tag">não liberado para este programa</span>'}</td><td>${setorCel(i,k)}</td><td>${cel}</td><td><button class="x tx" data-d="${k}" aria-label="Remover">×</button></td></tr>`}).join(''):'';
+    return `<tr class="${i.item===ULT?'ult':''}"><td>${esc(i.item)}${i.pend?' <span class="tag" style="background:#8a5a00;color:#fff">aguardando aprovação do cadastro</span>':''}${liberado(i,prog)?'':vaiManual(i,prog)?' <span class="tag" style="background:#8a5a00;color:#fff">vai para a limpeza manual</span>':' <span class="tag">não liberado para este programa</span>'}</td><td>${setorCel(i,k)}</td><td>${cel}</td><td><button class="x tx" data-d="${k}" aria-label="Remover">×</button></td></tr>`}).join(''):'';
   $('t_tot').textContent='Total de itens: '+n;
   t.querySelectorAll('.tq').forEach(i=>i.onchange=()=>{const it=itens[+i.dataset.k],v=Math.floor(+i.value);it.qtd=v>=1?Math.min(v,999):1;
     if(v>=30&&!confirm('Confirma '+v+' unidades de "'+it.item+'"?'))it.qtd=1;ULT=it.item;lista();$('ultimo').innerHTML='Quantidade de <b>'+esc(it.item)+'</b> corrigida para <span class="big">'+it.qtd+'</span>'});
@@ -318,6 +321,7 @@ function abreDiv(l){
   msg('Divida por setor os itens marcados e confirme.','o');
   const f=d.querySelector('.tdv,.tdp');if(f)f.focus();d.scrollIntoView&&d.scrollIntoView({behavior:'smooth',block:'center'})}
 // ---------- Salvar o ciclo (uma etapa: lança os itens, salva e imprime) ----------
+const mapIts=l=>l.flatMap(i=>multi(i)&&!porPeca(i)?Object.entries(i.div).filter(([s,q])=>q>0).map(([s,q])=>({...i,setor:s,qtd:q})):[i]).map(i=>({item:i.item,setor:i.setor||'',qtd:+i.qtd,...(i.pend?{pend:true,cod:String(i.cod||'')}:{}),...(porPeca(i)?{cod:String(i.cod),...(i.pedeRef?{ref:i.ref}:{}),...(i.pedeTam?{tam:i.tam}:{})}:{})}));
 async function salvar(){
   const man=modoManual(),L=man?MANUAL:M;
   const p={mat:$('t_mat').value.trim(),lote:$('t_lote').value.trim(),prog:$('t_prog').value,exe:man?'CME':$('t_exe').value,turno:ME.perfil==='OPERADOR'?turnoAuto():$('t_turno').value};
@@ -326,8 +330,9 @@ async function salvar(){
   if(!p.prog)return msg('Escolha o programa.');
   if(p.prog===PROG_TESTE&&!eng)return msg('O ciclo de teste é só para a Engenharia clínica.');
   if(!eng&&!total)return msg('Lance ao menos um item.');
-  const bl=its.filter(i=>!liberado(i,p.prog));
+  const bl=its.filter(i=>!liberado(i,p.prog)&&!vaiManual(i,p.prog));
   if(bl.length)return msg('ITEM NÃO LIBERADO PARA "'+p.prog+'": '+bl.map(i=>i.item).join(', ')+'. Tire o item, troque o programa ou chame o enfermeiro para ajustar o cadastro.');
+  const itsL=man||eng?[]:its.filter(i=>vaiManual(i,p.prog)),itsM=its.filter(i=>!itsL.includes(i));
   const pc=its.filter(porPeca),sem=pc.filter(i=>(i.pedeRef&&!i.ref)||(i.pedeTam&&!i.tam));
   if(sem.length)return msg('Informe o número e/ou o tamanho de cada peça: '+[...new Set(sem.map(i=>i.item))].join(', ')+'.');
   const pend=its.filter(i=>multi(i)&&(porPeca(i)?!i.setor:Object.values(i.div||{}).reduce((s,q)=>s+q,0)!==+i.qtd));
@@ -337,23 +342,38 @@ async function salvar(){
   if(adm){if(!/^\d+$/.test(p.lote)||+p.lote<1)return msg('Informe um número de lote.');
     const px=(+(EST[man?MANUAL.id:M.id]||{}).lote||0)+1,lv=+p.lote;
     if(lv!==px&&!confirm('LOTE FORA DA SEQUÊNCIA\n\nO próximo lote '+(man?'da limpeza manual':'da '+M.nome)+' é '+px+' e você vai lançar o lote '+lv+'.\n'+(lv>px?'Depois deste, a numeração segue a partir do '+(lv+1)+'.':'A numeração continua no '+px+' (não volta).')+'\nFica registrado na auditoria.\n\nOK = lançar\nCancelar = voltar'))return}
-  msg('Salvando…','o');let lote=0,fora=0;
+  if(itsL.length){const pxL=(+(EST[MANUAL.id]||{}).lote||0)+1,nL=itsL.reduce((s,i)=>s+ +i.qtd,0);
+    if(!confirm((itsM.length?'SEPARAR EM DUAS FOLHAS\n\n• '+M.nome+' ('+p.prog+'): '+itsM.reduce((s,i)=>s+ +i.qtd,0)+' item(ns)\n• Limpeza e desinfecção MANUAL (lote manual '+pxL+'): '+nL+' item(ns) proibido(s) em "'+p.prog+'": '+[...new Set(itsL.map(i=>i.item))].join(', ')+'\n\nSerão salvos 2 registros e impressas 2 folhas para assinar.':'Nenhum item deste lançamento pode ir em "'+p.prog+'".\n\nSalvar tudo como Limpeza e desinfecção MANUAL (lote manual '+pxL+')?')+'\n\nOK = salvar\nCancelar = voltar'))return}
+  msg('Salvando…','o');let lote=0,fora=0,loteL=0;
   try{
     await runTransaction(db,async tx=>{
+      // 1) leituras (o Firebase exige ler tudo antes de gravar)
+      lote=0;loteL=0;fora=0;
       const er=doc(db,C.estado,L.id),es=await tx.get(er),cs=await tx.get(doc(db,'colaboradores',p.mat));
+      const erL=itsL.length?doc(db,C.estado,MANUAL.id):null,esL=erL?await tx.get(erL):null;
       if(!cs.exists()||cs.data().ativo===false)throw new Error('Matrícula do operador não cadastrada.');
       const e=es.exists()?es.data():{},prox=(+e.lote||0)+1;
-      if(adm){lote=+p.lote;if((await tx.get(doc(db,C.ciclos,idCiclo(L,lote)))).exists())throw new Error('O lote '+lote+' '+(man?'da limpeza manual':'da '+M.nome)+' já está salvo no sistema. Confira o número.');if(lote!==prox)fora=prox}
-      else{if(+p.lote!==prox)throw new Error('O lote mudou: o próximo lote '+(man?'da limpeza manual':'da '+M.nome)+' é '+prox+'. Atualize a página e tente de novo.');lote=prox}
-      tx.set(er,{lote:Math.max(lote,+e.lote||0),atualizadoEm:serverTimestamp()},{merge:true});
-      tx.set(doc(db,C.ciclos,idCiclo(L,lote)),{maquina:L.nome,maqId:L.id,lote,programa:p.prog,executor:p.exe,turno:p.turno,matricula:p.mat,operador:cs.data().nome||'',registradoPor:ME.mat,
-        itens:its.flatMap(i=>multi(i)&&!porPeca(i)?Object.entries(i.div).filter(([s,q])=>q>0).map(([s,q])=>({...i,setor:s,qtd:q})):[i]).map(i=>({item:i.item,setor:i.setor||'',qtd:+i.qtd,...(i.pend?{pend:true,cod:String(i.cod||'')}:{}),...(porPeca(i)?{cod:String(i.cod),...(i.pedeRef?{ref:i.ref}:{}),...(i.pedeTam?{tam:i.tam}:{})}:{})})),total,status:'CONCLUIDO',...(man?{abaOrigem:M.nome}:{}),criadoEm:serverTimestamp()});
+      if(itsM.length){
+        if(adm){lote=+p.lote;if((await tx.get(doc(db,C.ciclos,idCiclo(L,lote)))).exists())throw new Error('O lote '+lote+' '+(man?'da limpeza manual':'da '+M.nome)+' já está salvo no sistema. Confira o número.');if(lote!==prox)fora=prox}
+        else{if(+p.lote!==prox)throw new Error('O lote mudou: o próximo lote '+(man?'da limpeza manual':'da '+M.nome)+' é '+prox+'. Atualize a página e tente de novo.');lote=prox}}
+      if(erL){const eL=esL.exists()?esL.data():{};loteL=(+eL.lote||0)+1}
+      // 2) gravações
+      const op=cs.data().nome||'';
+      if(itsM.length){
+        tx.set(er,{lote:Math.max(lote,+e.lote||0),atualizadoEm:serverTimestamp()},{merge:true});
+        tx.set(doc(db,C.ciclos,idCiclo(L,lote)),{maquina:L.nome,maqId:L.id,lote,programa:p.prog,executor:p.exe,turno:p.turno,matricula:p.mat,operador:op,registradoPor:ME.mat,
+          itens:mapIts(itsM),total:itsM.reduce((s,i)=>s+ +i.qtd,0),status:'CONCLUIDO',...(man?{abaOrigem:M.nome}:{}),...(loteL?{loteManual:loteL}:{}),criadoEm:serverTimestamp()})}
+      if(erL){
+        tx.set(erL,{lote:loteL,atualizadoEm:serverTimestamp()},{merge:true});
+        tx.set(doc(db,C.ciclos,idCiclo(MANUAL,loteL)),{maquina:MANUAL.nome,maqId:MANUAL.id,lote:loteL,programa:PROG_MANUAL,executor:'CME',turno:p.turno,matricula:p.mat,operador:op,registradoPor:ME.mat,
+          itens:mapIts(itsL),total:itsL.reduce((s,i)=>s+ +i.qtd,0),status:'CONCLUIDO',abaOrigem:M.nome,separadoDe:{maqId:M.id,maquina:M.nome,programa:p.prog,...(lote?{lote}:{})},criadoEm:serverTimestamp()})}
     });
     if(fora)try{await addDoc(collection(db,'auditoria'),{criadoEm:serverTimestamp(),autoclave:L.nome,lote,matricula:ME.mat,acao:'LOTE_FORA_SEQUENCIA',detalhe:'Administrador lançou o lote '+lote+' (o próximo da sequência era '+fora+')'})}catch(e){}
-    const sn=await getDoc(doc(db,C.ciclos,idCiclo(L,lote)));
+    const fl=[];if(lote){const sn=await getDoc(doc(db,C.ciclos,idCiclo(L,lote)));if(sn.exists())fl.push(sn.data())}
+    if(loteL){const sl=await getDoc(doc(db,C.ciclos,idCiclo(MANUAL,loteL)));if(sl.exists())fl.push(sl.data())}
     itens=[];ULT='';await loadEst();render();
-    msg((man?'Limpeza manual salva (lote manual ':'Ciclo salvo (lote ')+lote+'). Imprima a folha.','o');
-    if(sn.exists())imprimir(sn.data(),false);
+    msg(lote&&loteL?'Salvos: ciclo da '+M.nome+' (lote '+lote+') e limpeza manual (lote manual '+loteL+'). Imprima e assine as 2 folhas.':loteL&&!lote?'Limpeza manual salva (lote manual '+loteL+'). Imprima a folha.':(man?'Limpeza manual salva (lote manual ':'Ciclo salvo (lote ')+lote+'). Imprima a folha.','o');
+    if(fl.length)imprimirVarios(fl,false);
     if(p.mat!==ME.mat){setAviso('Registro salvo. A matrícula usada ('+p.mat+') era diferente da matrícula que estava logada ('+ME.mat+'); por isso o sistema saiu. Entre com a sua matrícula.');setTimeout(()=>signOut(auth),1500)}
   }catch(err){msg(erro(err))}}
 async function sinalizaFalha(){
@@ -421,12 +441,14 @@ function folha(c,reimp){
     <tr><td>Turno</td><td colspan="3">${esc(c.turno)}</td></tr>
     <tr><th colspan="4">Quantidade por setor</th></tr>${resumo}
     <tr><td colspan="3"><b>Total de itens</b></td><td style="text-align:center"><b>${esc(c.total||0)}</b></td></tr></table>`}
+   ${c.separadoDe?`<div class="box">Itens separados do ciclo da ${esc(c.separadoDe.maquina)}${c.separadoDe.lote?' (lote '+esc(c.separadoDe.lote)+')':''}: proibidos no programa "${esc(c.separadoDe.programa)}".</div>`:''}${c.loteManual?`<div class="box" style="font-weight:normal">Itens proibidos neste programa foram para a <b>limpeza e desinfecção manual, lote manual ${esc(c.loteManual)}</b> (folha separada).</div>`:''}
    ${man?'<div class="box" style="font-weight:normal">Limpeza e desinfecção manual: o material não foi processado na termodesinfectora.</div>'
      :'<div style="display:flex;margin-top:2mm"><div style="width:75mm;height:38mm;border:1px solid #000;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:bold">TESTE DE LIMPEZA<br>grampear aqui</div></div>'}
    <div class="box" style="height:15mm">Carimbo + Assinatura Técnico/Auxiliar:<br><span style="font-weight:normal">${esc(c.operador)} · mat. ${esc(c.matricula)}</span></div>
    <div class="box" style="height:15mm">Carimbo + Assinatura Enfermeiro:</div>
    <div class="rod"><span>${esc(FORM)}</span><span>Reg.: ${esc(reg)}</span></div>
   </div><div class="lado"><div class="imp">${man?'LIMPEZA MANUAL<br>SEM FITA':'FITA PARAMÉTRICA<br>GRAMPEAR AQUI'}</div></div></div>`}
+function imprimirVarios(l,reimp){let f=$('folha');if(!f){f=document.createElement('div');f.id='folha';document.body.appendChild(f)}f.innerHTML=l.map(c=>folha(c,reimp)).join('');try{if(window.ajustaFolha)window.ajustaFolha(f)}catch(e){}setTimeout(()=>window.print(),200)}
 function imprimir(c,reimp){let f=$('folha');if(!f){f=document.createElement('div');f.id='folha';document.body.appendChild(f)}f.innerHTML=folha(c,reimp);try{if(window.ajustaFolha)window.ajustaFolha(f)}catch(e){}setTimeout(()=>window.print(),200)}
 async function reimprimir(n,onde){
   n=String(n||'').trim();if(!/^\d+$/.test(n))return msg('Informe o número do lote para reimprimir.');

@@ -50,7 +50,11 @@ function leIdent(t){const v=norm(t).replace(/[º°.]/g,'').replace(/\s+/g,' ').t
 const tamLista=t=>[...new Set(String(t||'').split(/[;\n]/).map(x=>x.trim().replace(/\s+/g,' ')).filter(Boolean))].slice(0,40);
 const temFaixa=c=>Number.isInteger(c.numDe)&&Number.isInteger(c.numAte);
 const faixaTxt=c=>temFaixa(c)?c.numDe+' a '+c.numAte:'';
-const infoCad=c=>[c.opme?'OPME':'',c.pedeRef?'pede nº da peça'+(temFaixa(c)?' ('+faixaTxt(c)+')':''):'',c.pedeTam?'pede tamanho'+((c.tamanhos||[]).length?' ('+c.tamanhos.join(', ')+')':''):'',c.obs?'Obs.: '+c.obs:''].filter(Boolean).join(' · ');
+// Embalagens vêm da lista dos Ajustes do módulo Etiquetas (mesmos nomes e prazos de validade)
+const EMB_PADRAO=['Papel grau cirúrgico','SMS / TNT','Tecido de algodão','Contêiner rígido'];
+async function loadEmbs(){try{const g=await getDoc(doc(db,'etq_config','geral'));const l=g.exists()&&Array.isArray(g.data().emb)?g.data().emb.map(e=>String(e.nome||'').trim()).filter(Boolean):[];EMBS=l.length?l:EMB_PADRAO.slice()}catch(e){EMBS=EMB_PADRAO.slice()}}
+const embOpts=v=>`<option value="">— não padronizada (técnico escolhe) —</option>${[...EMBS,...(v&&!EMBS.includes(v)?[v]:[])].map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('')}`;
+const infoCad=c=>[c.emb?'Embalagem: '+c.emb:'',c.opme?'OPME':'',c.pedeRef?'pede nº da peça'+(temFaixa(c)?' ('+faixaTxt(c)+')':''):'',c.pedeTam?'pede tamanho'+((c.tamanhos||[]).length?' ('+c.tamanhos.join(', ')+')':''):'',c.obs?'Obs.: '+c.obs:''].filter(Boolean).join(' · ');
 // Lê "0-20", "0 a 20" ou "0 até 20" → [0,20]
 function leFaixa(t){t=String(t||'').trim();if(!t)return null;const m=t.match(/^(\d{1,6})\s*(?:-|a|até|ate)\s*(\d{1,6})$/i);if(!m)return false;const a=+m[1],b=+m[2];return a<=b?[a,b]:false}
 
@@ -466,7 +470,7 @@ const stOf=c=>c.status||'APROVADO';
 const CURTO={RAPIDO:'Rápido',SEMLUMEN:'Sem lúmen',COMLUMEN:'Com lúmen',FLEXIVEL:'Flexível'};
 function tabsHtml(){return `<div id="tabs">${AUTOS.map(a=>`<button class="${!VIEW&&a.id===A.id?'on':''}" data-a="${a.id}">${a.nome}<small>${a.tipo==='VAPOR'?'Vapor':'Peróxido de hidrogênio'}</small></button>`).join('')}${ME.perfil!=='OPERADOR'?`<button class="${VIEW==='CAD'?'on':''}" data-a="CAD">Cadastro<small>Itens e aprovações</small></button><button class="${VIEW==='IND'?'on':''}" data-a="IND">Indicadores<small>Painel e Excel</small></button>`:''}</div>`}
 function bindTabs(){document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{if(b.dataset.a==='CAD'){VIEW='CAD';return renderCad()}if(b.dataset.a==='IND')return renderInd();VIEW='';A=AUTOS.find(a=>a.id===b.dataset.a);itens=[];render()})}
-function formItem(adm){return `<div class="g"><div><label for="ic">Nº / código (vazio = próximo número)</label><input id="ic" placeholder="automático"></div><div><label for="in">Descrição</label><input id="in"></div><div><label for="is">Setor</label>${SETORES.length?`<select id="is"><option value="">Selecione…</option>${SETORES.map(x=>`<option>${esc(x)}</option>`).join('')}</select>`:`<input id="is">`}</div><div><label for="iv">Valor unitário em R$ (opcional)</label><input id="iv" inputmode="decimal" placeholder="0,00"></div><div><label for="ib">Exige biológico?</label><select id="ib"><option>Não</option><option>Sim</option></select></div><div><label for="il">Tem lúmen?</label><select id="il"><option>Não</option><option>Sim</option></select></div><div><label for="iopme">Material de OPME?</label><select id="iopme"><option>Não</option><option>Sim</option></select></div><div><label for="iref">Ao lançar, o técnico informa</label><select id="iref">${Object.keys(IDENT).map(k=>`<option value="${k}">${IDENT[k]}</option>`).join('')}</select></div><div><label for="nde">Números das peças: de</label><input id="nde" inputmode="numeric" autocomplete="off" placeholder="ex.: 0"></div><div><label for="nate">até</label><input id="nate" inputmode="numeric" autocomplete="off" placeholder="ex.: 20"></div><div><label for="itam">Tamanhos que existem (opcional, separe com ;)</label><input id="itam" maxlength="200" autocomplete="off" placeholder="ex.: 3,0; 3,5; 4,0"></div></div><div style="margin-top:8px"><label for="iobs">Observação (aparece para o técnico ao lançar o item)</label><input id="iobs" maxlength="200" autocomplete="off"></div><div style="margin-top:8px"><label>Ciclos da AUTO 4 em que este item pode ir (você decide; deixe tudo desmarcado se ele não vai na AUTO 4)</label>${CICLOS4.map(c=>`<label style="display:inline-flex;gap:6px;align-items:center;margin:4px 14px 0 0"><input type="checkbox" class="ck4" value="${c[0]}"> ${c[1]}</label>`).join('')}</div><button class="btn" id="addi" style="margin-top:8px">${adm?'Cadastrar item':'Enviar solicitação'}</button><div id="msg2" style="margin-top:8px"></div>`}
+function formItem(adm){return `<div class="g"><div><label for="ic">Nº / código (vazio = próximo número)</label><input id="ic" placeholder="automático"></div><div><label for="in">Descrição</label><input id="in"></div><div><label for="is">Setor</label>${SETORES.length?`<select id="is"><option value="">Selecione…</option>${SETORES.map(x=>`<option>${esc(x)}</option>`).join('')}</select>`:`<input id="is">`}</div><div><label for="iv">Valor unitário em R$ (opcional)</label><input id="iv" inputmode="decimal" placeholder="0,00"></div><div><label for="ib">Exige biológico?</label><select id="ib"><option>Não</option><option>Sim</option></select></div><div><label for="il">Tem lúmen?</label><select id="il"><option>Não</option><option>Sim</option></select></div><div><label for="iemb">Embalagem padrão (vai para a etiqueta)</label><select id="iemb">${embOpts('')}</select></div><div><label for="iopme">Material de OPME?</label><select id="iopme"><option>Não</option><option>Sim</option></select></div><div><label for="iref">Ao lançar, o técnico informa</label><select id="iref">${Object.keys(IDENT).map(k=>`<option value="${k}">${IDENT[k]}</option>`).join('')}</select></div><div><label for="nde">Números das peças: de</label><input id="nde" inputmode="numeric" autocomplete="off" placeholder="ex.: 0"></div><div><label for="nate">até</label><input id="nate" inputmode="numeric" autocomplete="off" placeholder="ex.: 20"></div><div><label for="itam">Tamanhos que existem (opcional, separe com ;)</label><input id="itam" maxlength="200" autocomplete="off" placeholder="ex.: 3,0; 3,5; 4,0"></div></div><div style="margin-top:8px"><label for="iobs">Observação (aparece para o técnico ao lançar o item)</label><input id="iobs" maxlength="200" autocomplete="off"></div><div style="margin-top:8px"><label>Ciclos da AUTO 4 em que este item pode ir (você decide; deixe tudo desmarcado se ele não vai na AUTO 4)</label>${CICLOS4.map(c=>`<label style="display:inline-flex;gap:6px;align-items:center;margin:4px 14px 0 0"><input type="checkbox" class="ck4" value="${c[0]}"> ${c[1]}</label>`).join('')}</div><button class="btn" id="addi" style="margin-top:8px">${adm?'Cadastrar item':'Enviar solicitação'}</button><div id="msg2" style="margin-top:8px"></div>`}
 async function renderCad(){
   VIEW='CAD';const adm=ME.perfil!=='OPERADOR';
   try{CADS=(await getDocs(collection(db,'catalogo'))).docs.map(d=>({codigo:d.id,...d.data()}))}catch(e){CADS=[]}
@@ -517,7 +521,7 @@ function editar(cod){
   if($('is').tagName==='SELECT'&&c.setor&&![...$('is').options].some(o=>o.value===c.setor)){const o=document.createElement('option');o.textContent=c.setor;$('is').appendChild(o)}
   $('is').value=c.setor||'';$('iv').value=c.valor!=null?String(c.valor).replace('.',','):'';$('ib').value=c.bio?'Sim':'Não';$('il').value=c.lumen?'Sim':'Não';
   document.querySelectorAll('.ck4').forEach(k=>{k.checked=(c.ciclos||[]).includes(k.value)});
-  $('iopme').value=c.opme?'Sim':'Não';$('iref').value=identOf(c);$('itam').value=(c.tamanhos||[]).join('; ');$('nde').value=temFaixa(c)?c.numDe:'';$('nate').value=temFaixa(c)?c.numAte:'';$('iobs').value=c.obs||'';
+  $('iemb').innerHTML=embOpts(c.emb||'');$('iemb').value=c.emb||'';$('iopme').value=c.opme?'Sim':'Não';$('iref').value=identOf(c);$('itam').value=(c.tamanhos||[]).join('; ');$('nde').value=temFaixa(c)?c.numDe:'';$('nate').value=temFaixa(c)?c.numAte:'';$('iobs').value=c.obs||'';
   $('msg2').textContent=stOf(c)==='PENDENTE'?'Revise os dados e clique em "Cadastrar item" para aprovar com os ajustes.':'Altere o que precisar e clique em "Cadastrar item".';
   $('fcad').scrollIntoView({behavior:'smooth'});
 }
@@ -529,7 +533,7 @@ async function addCat(){
   const idt=$('iref').value,pedeRef=/NUM|AMBOS/.test(idt),pedeTam=/TAM|AMBOS/.test(idt),tamanhos=pedeTam?tamLista($('itam').value):[],da=$('nde').value.trim(),ate=$('nate').value.trim(),obs=$('iobs').value.trim().replace(/\s+/g,' ').slice(0,200);let numDe=null,numAte=null;
   if(da||ate){if(!/^\d+$/.test(da)||!/^\d+$/.test(ate)||+da>+ate)return x.textContent='Números das peças: preencha "de" e "até" com números inteiros (ex.: de 0 até 20), ou deixe os dois vazios.';if(!pedeRef)return x.textContent='Para usar a faixa de números, escolha "Nº da peça" ou "Nº da peça e tamanho".';numDe=+da;numAte=+ate}
   const ex=CADS.find(y=>y.codigo===c);
-    const vl=parseFloat(String($('iv').value).replace(/\./g,'').replace(',','.')),d={item:i,setor:s,valor:isNaN(vl)?null:vl,bio:$('ib').value==='Sim',lumen:$('il').value==='Sim',ciclos:[...document.querySelectorAll('.ck4:checked')].map(k=>k.value),opme:$('iopme').value==='Sim',obs,pedeRef,pedeTam,tamanhos,numDe,numAte};
+    const vl=parseFloat(String($('iv').value).replace(/\./g,'').replace(',','.')),d={item:i,setor:s,valor:isNaN(vl)?null:vl,bio:$('ib').value==='Sim',lumen:$('il').value==='Sim',ciclos:[...document.querySelectorAll('.ck4:checked')].map(k=>k.value),opme:$('iopme').value==='Sim',emb:$('iemb').value,obs,pedeRef,pedeTam,tamanhos,numDe,numAte};
   try{
     const full={...d,status:'APROVADO',ativo:true,decididoPor:ME.mat,decididoEm:serverTimestamp(),motivoRecusa:''};
     if(!c)c=String(await criaComNumero(full));else{await setDoc(doc(db,'catalogo',c),full,{merge:true});bumpCat()}
@@ -577,21 +581,21 @@ async function exportaCad(){
     const l=(await getDocs(collection(db,'catalogo'))).docs.map(d=>({codigo:d.id,...d.data()})).sort((a,b)=>String(a.item).localeCompare(String(b.item),'pt-BR'));
     const sn=v=>v?'Sim':'Não',cic=c=>(c.ciclos||[]).map(k=>(CICLOS4.find(z=>z[0]===k)||[k,k])[1]).join('; ');
     const rows=[[...COLS,'Situação','Solicitado por','Cadastrado/decidido por']];
-    l.forEach(c=>rows.push([c.codigo,c.item||'',c.setor||'',typeof c.valor==='number'?c.valor:'',sn(c.bio),sn(c.lumen),sn(c.opme),cic(c),c.obs||'',IDLBL[identOf(c)],temFaixa(c)?c.numDe+'-'+c.numAte:'',(c.tamanhos||[]).join('; '),(STATUS[stOf(c)]||[0,stOf(c)])[1],c.solicitadoPor||'',c.decididoPor||'']));
+    l.forEach(c=>rows.push([c.codigo,c.item||'',c.setor||'',typeof c.valor==='number'?c.valor:'',sn(c.bio),sn(c.lumen),sn(c.opme),cic(c),c.obs||'',IDLBL[identOf(c)],temFaixa(c)?c.numDe+'-'+c.numAte:'',(c.tamanhos||[]).join('; '),c.emb||'',(STATUS[stOf(c)]||[0,stOf(c)])[1],c.solicitadoPor||'',c.decididoPor||'']));
     const X=await import(XLSXURL),wb=X.utils.book_new();
     X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(rows),'Itens');
-    X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet([['Setores'],...SETORES.map(v=>[v]),[],['Empresas de OPME'],...EMPRESAS.map(v=>[v]),[],['Ciclos da AUTO 4'],...CICLOS4.map(c=>[c[1]])]),'Listas');
+    X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet([['Setores'],...SETORES.map(v=>[v]),[],['Embalagens'],...EMBS.map(v=>[v]),[],['Empresas de OPME'],...EMPRESAS.map(v=>[v]),[],['Ciclos da AUTO 4'],...CICLOS4.map(c=>[c[1]])]),'Listas');
     X.writeFile(wb,'Cadastro itens autoclaves '+new Date().toLocaleDateString('pt-BR').replace(/\//g,'-')+'.xlsx');
     try{await addDoc(collection(db,'auditoria'),{criadoEm:serverTimestamp(),matricula:ME.mat,acao:'EXPORTACAO_CADASTRO',detalhe:l.length+' item(ns)'})}catch(e){}
     x.textContent='Cadastro exportado: '+l.length+' item(ns). O arquivo pode ser enviado de volta pelo botão de importar (as colunas extras são ignoradas).';
   }catch(e){x.textContent='Não consegui exportar: '+(e.message||e)}}
 // ===== Cadastro de vários itens por planilha (Excel) =====
-const COLS=['Código (opcional)','Descrição','Setor','Valor unitário R$ (opcional)','Exige biológico (Sim/Não)','Tem lúmen (Sim/Não)','OPME (Sim/Não)','Ciclos da AUTO 4 (separe com ;)','Observação','Informar ao lançar (Nada / Nº / Tamanho / Nº e tamanho)','Números das peças (ex.: 0-20)','Tamanhos (separe com ;)'];
+const COLS=['Código (opcional)','Descrição','Setor','Valor unitário R$ (opcional)','Exige biológico (Sim/Não)','Tem lúmen (Sim/Não)','OPME (Sim/Não)','Ciclos da AUTO 4 (separe com ;)','Observação','Informar ao lançar (Nada / Nº / Tamanho / Nº e tamanho)','Números das peças (ex.: 0-20)','Tamanhos (separe com ;)','Embalagem padrão (vazio = não padronizada)'];
 let IMP=[];
 async function baixaModelo(){
   try{const X=await import(XLSXURL),wb=X.utils.book_new(),st=SETORES[0]||'Centro Cirúrgico';
-    X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet([COLS,['','Fibra laser',st,'','Não','Sim','Não','Ciclo com lúmen','Conferir a ponta','Nº','1-10',''],['','Caixa de instrumental',st,'350,00','Não','Não','Não','','','Nada','',''],['','Placa de OPME',st,'','Sim','Não','Sim','','','Nº e tamanho','0-20','3,0; 3,5; 4,0']]),'Itens');
-    X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet([['Ciclos da AUTO 4'],...CICLOS4.map(c=>[c[1]]),[],['Setores'],...SETORES.map(x=>[x])]),'Listas');
+    X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet([COLS,['','Fibra laser',st,'','Não','Sim','Não','Ciclo com lúmen','Conferir a ponta','Nº','1-10','',EMBS[0]||''],['','Caixa de instrumental',st,'350,00','Não','Não','Não','','','Nada','','',EMBS[3]||EMBS[0]||''],['','Placa de OPME',st,'','Sim','Não','Sim','','','Nº e tamanho','0-20','3,0; 3,5; 4,0','']]),'Itens');
+    X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet([['Ciclos da AUTO 4'],...CICLOS4.map(c=>[c[1]]),[],['Setores'],...SETORES.map(x=>[x]),[],['Embalagens'],...EMBS.map(x=>[x])]),'Listas');
     X.writeFile(wb,'Modelo itens autoclaves.xlsx')}
   catch(e){$('a_imp').textContent='Não consegui gerar o modelo: '+(e.message||e)}}
 async function lePlanilha(){
@@ -599,7 +603,7 @@ async function lePlanilha(){
   try{
     const X=await import(XLSXURL),wb=X.read(await f.arrayBuffer()),rows=X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''});
     const cab=(rows[0]||[]).map(h=>norm(h)),col=k=>cab.findIndex(h=>h.startsWith(k));
-    const ci={cod:col('codigo'),item:col('descricao'),setor:col('setor'),valor:col('valor'),bio:col('exige bio'),lumen:col('tem lumen'),opme:col('opme'),cic:col('ciclos'),obs:col('observacao'),ref:col('informar')>=0?col('informar'):col('pede'),tam:col('tamanhos'),fx:col('numeros')};
+    const ci={cod:col('codigo'),item:col('descricao'),setor:col('setor'),valor:col('valor'),bio:col('exige bio'),lumen:col('tem lumen'),opme:col('opme'),cic:col('ciclos'),obs:col('observacao'),ref:col('informar')>=0?col('informar'):col('pede'),tam:col('tamanhos'),fx:col('numeros'),emb:col('embalagem')};
     if(ci.item<0)return x.textContent='Não encontrei a coluna "Descrição" na primeira linha. Use o modelo.';
     const erros=[],vistos=new Set();
     rows.slice(1).forEach((r,j)=>{
@@ -611,11 +615,12 @@ async function lePlanilha(){
       const id=leIdent(g('ref')),pedeRef=!!id&&/NUM|AMBOS/.test(id),pedeTam=!!id&&/TAM|AMBOS/.test(id),tamanhos=pedeTam?tamLista(g('tam')):[],fx=leFaixa(g('fx'));
       if(id===null)e.push('coluna "Informar ao lançar" com valor desconhecido: '+g('ref'));
       if(fx===false)e.push('números das peças inválidos (use ex.: 0-20)');else if(fx&&!pedeRef)e.push('números das peças exigem "Nº" ou "Nº e tamanho"');
+      let emb=g('emb');if(emb){const m=EMBS.find(v=>norm(v)===norm(emb));if(m)emb=m;else e.push('embalagem "'+emb+'" não está na lista dos Ajustes das Etiquetas')}
       if(cod&&cod.includes('/'))e.push('código com "/"');
       const k=cod||'#'+norm(item);if(vistos.has(k))e.push('repetido na planilha');vistos.add(k);
       if(e.length)return erros.push('Linha '+lin+' ('+(item||'?')+'): '+e.join(', '));
       const ex=cod?CADS.find(c=>c.codigo===cod):null,dup=!cod?CADS.find(c=>norm(c.item)===norm(item)&&stOf(c)!=='RECUSADO'):null;
-      IMP.push({lin,cod,item,setor,valor,bio:simNao(g('bio')),lumen:simNao(g('lumen')),opme:simNao(g('opme')),ciclos:cic,obs:g('obs').replace(/\s+/g,' ').slice(0,200),pedeRef,pedeTam,tamanhos,numDe:fx?fx[0]:null,numAte:fx?fx[1]:null,acao:ex?'ATUALIZA':dup?'PULA':'NOVO',dup})});
+      IMP.push({lin,cod,item,setor,valor,bio:simNao(g('bio')),lumen:simNao(g('lumen')),opme:simNao(g('opme')),ciclos:cic,obs:g('obs').replace(/\s+/g,' ').slice(0,200),pedeRef,pedeTam,tamanhos,numDe:fx?fx[0]:null,numAte:fx?fx[1]:null,emb,embCol:ci.emb>=0,acao:ex?'ATUALIZA':dup?'PULA':'NOVO',dup})});
     const nv=IMP.filter(i=>i.acao==='NOVO').length,at=IMP.filter(i=>i.acao==='ATUALIZA').length,pl=IMP.filter(i=>i.acao==='PULA');
     const fora=[...new Set(IMP.filter(i=>i.acao!=='PULA').map(i=>i.setor).filter(v=>SETORES.length&&!SETORES.some(y=>norm(y)===norm(v))))];
     let t='Arquivo: '+f.name+'\nItens novos: '+nv+'\nItens que serão atualizados (mesmo código): '+at;
@@ -629,7 +634,7 @@ async function importa(){
   const l=IMP.filter(i=>i.acao!=='PULA'),x=$('a_imp');if(!l.length||!confirm('Importar '+l.length+' item(ns) já aprovados?'))return;
   let ok=0;const er=[];
   for(const[j,i]of l.entries()){x.textContent='Importando '+(j+1)+' de '+l.length+'…';
-    const d={item:i.item,setor:i.setor,valor:i.valor,bio:i.bio,lumen:i.lumen,opme:i.opme,ciclos:i.ciclos,obs:i.obs,pedeRef:i.pedeRef,pedeTam:i.pedeTam,tamanhos:i.tamanhos,numDe:i.numDe,numAte:i.numAte,status:'APROVADO',ativo:true,decididoPor:ME.mat,decididoEm:serverTimestamp(),motivoRecusa:''};
+    const d={item:i.item,setor:i.setor,valor:i.valor,bio:i.bio,lumen:i.lumen,opme:i.opme,ciclos:i.ciclos,obs:i.obs,pedeRef:i.pedeRef,pedeTam:i.pedeTam,tamanhos:i.tamanhos,numDe:i.numDe,numAte:i.numAte,...(i.embCol||!i.cod?{emb:i.emb||''}:{}),status:'APROVADO',ativo:true,decididoPor:ME.mat,decididoEm:serverTimestamp(),motivoRecusa:''};
     try{if(i.cod){await setDoc(doc(db,'catalogo',i.cod),d,{merge:true});bumpCat()}else{const n=await criaComNumero(d);CADS.push({codigo:String(n),...d})}ok++}
     catch(e){er.push('Linha '+i.lin+' ('+i.item+'): '+(e.code||e.message))}}
   try{await addDoc(collection(db,'auditoria'),{criadoEm:serverTimestamp(),matricula:ME.mat,acao:'IMPORTACAO_ITENS',detalhe:ok+' item(ns) pela planilha'})}catch(e){}
@@ -945,7 +950,7 @@ async function publicaAlerta(){
 }
 setInterval(async()=>{if(ME&&!VIEW){try{await loadEst();painel();contaAb()}catch(e){}}},60000);
 
-let IMPCFG={},EMPRESAS=[],LASTOPME=null,CAT=[],EST={},A=AUTOS[0],itens=[],SETORES=[],CATP=[],PAR={},PAB=0,BKPFALTA='',ULT='',VIEW='',IND={per:'MES',de:'',ate:'',auto:'TODAS',rows:[],R:null,ini:0,fim:0},CADS=[],FS='TODOS',MOSTRA='ULT',FB='';
+let EMBS=[],IMPCFG={},EMPRESAS=[],LASTOPME=null,CAT=[],EST={},A=AUTOS[0],itens=[],SETORES=[],CATP=[],PAR={},PAB=0,BKPFALTA='',ULT='',VIEW='',IND={per:'MES',de:'',ate:'',auto:'TODAS',rows:[],R:null,ini:0,fim:0},CADS=[],FS='TODOS',MOSTRA='ULT',FB='';
 
 // ===== Entrada do módulo (chamada pela base) =====
 export async function abrir(){
@@ -954,6 +959,7 @@ export async function abrir(){
   try{const st=await getDoc(doc(db,'config','setores'));SETORES=st.exists()?(st.data().lista||[]):[]}catch(e){}
   try{const si=await getDoc(doc(db,'config','impressao'));IMPCFG=si.exists()?si.data():{}}catch(e){IMPCFG={}}
   try{const se=await getDoc(doc(db,'config','empresas'));EMPRESAS=se.exists()?(se.data().lista||[]):[]}catch(e){}
+  await loadEmbs();
   LASTOPME=null;
   await loadEst();render();contaAb();
 }

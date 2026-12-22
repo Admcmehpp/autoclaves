@@ -124,9 +124,9 @@ function render(){
    <h3>Máquina parada</h3>${PAR[A.nome]?`<p style="margin:0 0 6px"><b>${A.nome} está registrada como PARADA</b> desde ${dataHora(PAR[A.nome].inicio&&PAR[A.nome].inicio.toMillis?PAR[A.nome].inicio.toMillis():now())} (${esc(PAR[A.nome].motivo)}).</p><button class="btn" id="parFim" type="button">Máquina liberada (voltou a operar)</button>`:`<div class="g"><div><label for="pm">Motivo da parada</label><select id="pm"><option>Manutenção preventiva</option><option>Manutenção corretiva (quebra)</option><option>Aguardando Engenharia clínica</option><option>Falta de insumo</option><option>Outro</option></select></div></div><button class="btn" id="parIni" type="button" style="margin-top:8px">Registrar máquina parada</button>`}
   </details>
   <div class="card"><h2>Identificação do ciclo</h2><div class="g">
-   <div><label for="mat">Matrícula do operador (digite ou bipe)</label><input id="mat" autocomplete="off" inputmode="numeric"><div id="nomeOp"></div></div>
+   <div><label for="tipo">1 · Tipo de ciclo</label><select id="tipo"><option value="">Escolha o ciclo…</option>${op}</select></div>
+   <div><label for="mat">2 · Matrícula do operador (digite ou bipe)</label><input id="mat" autocomplete="off" inputmode="numeric"><div id="nomeOp"></div></div>
    <div><label for="lote">Lote (próximo: ${(e.lote||0)+1})</label><input id="lote" value="${(e.lote||0)+1}" inputmode="numeric" ${ME.perfil==='ADMIN'?'':'readonly style="background:var(--bg2,#eef1f5);cursor:not-allowed" title="Lote automático: segue a sequência da máquina"'}>${ME.perfil==='ADMIN'?'<div style="font-size:12px;color:var(--mut);margin-top:3px">Administrador: pode lançar qualquer lote (fora da sequência). O sistema não deixa repetir um lote já salvo.</div>':'<div style="font-size:12px;color:var(--mut);margin-top:3px">Lote automático, na sequência da máquina. Só o administrador altera.</div>'}</div>
-   <div><label for="tipo">Tipo de ciclo</label><select id="tipo">${op}</select></div>
    <div><label for="exe">Executor</label><select id="exe"><option value="CME">CME</option><option value="ENGENHARIA">Engenharia clínica</option><option value="CONTINGENCIA">Contingência (outro hospital)</option></select></div>
    <div id="hospBox" class="h"><label for="hosp">Hospital atendido (opcional)</label><input id="hosp" maxlength="60" autocomplete="off"></div>
    <div><label for="turno">Turno (automático${ME.perfil==='OPERADOR'?'':'; você pode corrigir'})</label><select id="turno" ${ME.perfil==='OPERADOR'?'disabled':''}>${TURNOS.map(x=>`<option ${x===turnoAuto()?'selected':''}>${x}</option>`).join('')}</select></div>
@@ -139,7 +139,8 @@ function render(){
    <div class="h" id="b2"><label for="lb">Lote do biológico</label><input id="lb"></div>
    <div><label for="imp">Carga com implantável?</label><select id="imp"><option>Não</option><option>Sim</option></select></div></div></div>
   <div class="card" id="semMat" style="display:none"><b>Ciclo sem material.</b> Não há itens, PCD nem biológico neste ciclo. Escolha o turno e salve.</div>
-  <div class="card" id="itensCard"><h2>Itens do ciclo</h2><div style="display:flex;gap:10px;align-items:flex-end"><div style="flex:1"><label for="scan">Item (bipe a etiqueta ou digite código/nome e tecle Enter)</label><input id="scan" autocomplete="off" list="cat" placeholder="Nº do cadastro, código de barras/QR ou nome"></div><div style="width:96px"><label for="sq">Quantidade</label><input id="sq" type="number" min="1" max="999" value="1" inputmode="numeric" style="font-size:18px;font-weight:700;text-align:center"></div></div>
+  <div class="card" id="itensCard"><h2>Itens do ciclo</h2><div style="display:flex;gap:10px;align-items:flex-end"><div style="flex:1"><label for="scan">3 · Item (bipe a etiqueta ou digite código/nome e tecle Enter)</label><input id="scan" autocomplete="off" list="cat" placeholder="Nº do cadastro, código de barras/QR ou nome"></div><div><button type="button" class="btn sec lupa" id="lupa" title="Consultar todos os itens cadastrados" aria-label="Consultar todos os itens cadastrados">🔍+</button></div><div style="width:96px"><label for="sq">4 · Quantidade</label><input id="sq" type="number" min="1" max="999" value="1" inputmode="numeric" style="font-size:18px;font-weight:700;text-align:center"></div></div>
+   <div id="busca" class="busca" style="display:none"></div>
    <div id="previa"></div><div id="ultimo"></div>
    <datalist id="cat">${[...CAT,...CATP].map(c=>`<option value="${esc(c.item)}">`).join('')}</datalist>
    <div id="sugest" style="margin-top:6px"></div>
@@ -161,15 +162,18 @@ function render(){
   $('bio').onchange=()=>{if($('bio').value==='Não'&&itens.some(i=>i.bio)){$('bio').value='Sim';alert('Este ciclo tem item que exige biológico. O biológico não pode ser retirado.')}const s=$('bio').value==='Sim';$('b1').className=$('b2').className=s?'':'h'};
   $('mat').addEventListener('keydown',x=>{if(x.key==='Enter'){x.preventDefault();nome()}});$('mat').addEventListener('change',nome);
   $('scan').addEventListener('keydown',x=>{if(x.key==='Enter'){x.preventDefault();addItem($('scan').value.trim());$('scan').value=''}});
-  $('scan').addEventListener('input',previa);$('sq').addEventListener('input',previa);
-  $('sq').addEventListener('keydown',x=>{if(x.key==='Enter'){x.preventDefault();$('scan').focus()}});
-  $('tipo').onchange=atualiza;$('exe').onchange=atualiza;atualiza();$('abreNovo').onclick=()=>abreNovo('');$('fechaNovo').onclick=()=>{$('novoItem').style.display='none'};$('enviaNovo').onclick=solicitaItem;$('sugest').onclick=ev=>{const b=ev.target.closest('button[data-cod]');if(b){const c=[...CAT,...CATP].find(y=>String(y.codigo)===b.dataset.cod);if(c)poe(c)}};
+  $('scan').addEventListener('input',()=>{PEND=null;previa()});$('sq').addEventListener('input',previa);
+  ligaQtd($('sq'),()=>PEND,c=>{PEND=null;poe(c,qtdSq())},()=>$('scan').focus(),t=>{$('previa').innerHTML='<b style="color:var(--er)">'+esc(t)+'</b>'});
+  $('lupa').onclick=()=>abreBusca($('busca'),[...CAT,...CATP],c=>escolhe(c),c=>A.tipo==='PEROXIDO'&&!(c.ciclos||[]).includes($('tipo').value)&&c.status!=='PENDENTE'?'não liberado para este ciclo da AUTO 4':'');
+  const vaiMat=()=>{if(!$('tipo').value)return;const ok=$('nomeOp').textContent&&!$('nomeOp').className;if(!ok)return $('mat').focus();proxCampo()};
+  $('tipo').addEventListener('keydown',x=>{if(x.key==='Enter'){x.preventDefault();vaiMat()}});
+  $('tipo').onchange=()=>{atualiza();vaiMat()};$('exe').onchange=atualiza;atualiza();$('abreNovo').onclick=()=>abreNovo('');$('fechaNovo').onclick=()=>{$('novoItem').style.display='none'};$('enviaNovo').onclick=solicitaItem;$('sugest').onclick=ev=>{const b=ev.target.closest('button[data-cod]');if(b){const c=[...CAT,...CATP].find(y=>String(y.codigo)===b.dataset.cod);if(c)escolhe(c)}};
   $('salvar').onclick=salvar;$('reimp').onclick=reimprimir;if($('trocaPcd'))$('trocaPcd').onclick=trocarPcd;if($('trocaAg'))$('trocaAg').onclick=trocarAgente;$('abbtn').onclick=sinalizarAborto;if($('parIni'))$('parIni').onclick=iniciaParada;if($('parFim'))$('parFim').onclick=fimParada;
     if($('vbio'))$('vbio').onchange=salvaVerso;
     if($('lxs'))$('lxs').onclick=salvaLotes;
     if($('adde')){$('adde').onclick=addEmp;listaEmp();$('elist').onclick=ev=>{const b=ev.target.closest('button[data-e]');if(b)tiraEmp(b.dataset.e)}}
     if($('adds')){$('adds').onclick=addSetor;listaSetores();$('slist').onclick=ev=>{const b=ev.target.closest('button[data-s]');if(b)tiraSetor(b.dataset.s)}}
-  $('mat').focus();
+  PEND=null;$('tipo').focus();
 }
 function checaBio(){
   const ex=itens.filter(i=>i.bio),a=$('avisoBio');if(!a)return;
@@ -178,15 +182,22 @@ function checaBio(){
   if(ex.length){if($('bio').value!=='Sim'){$('bio').value='Sim';$('mb').value='IMPLANTAVEL'}$('b1').className=$('b2').className='';$('imp').value='Sim'}
 }
 function atualiza(){
-  const cont=$('exe').value==='CONTINGENCIA',carga=!!CARGA[$('tipo').value]&&$('exe').value!=='ENGENHARIA'&&!cont;
+  const semTipo=!$('tipo').value,cont=$('exe').value==='CONTINGENCIA',carga=!!CARGA[$('tipo').value]&&$('exe').value!=='ENGENHARIA'&&!cont;
   ['bioCard','itensCard','pcdBox'].forEach(id=>{const e=$(id);if(e)e.style.display=carga?'':'none'});
   $('hospBox').className=cont?'':'h';
-  $('semMat').style.display=carga?'none':'';
+  $('semMat').style.display=carga||semTipo?'none':'';
   $('semMat').innerHTML=cont?'<b>Contingência (ajuda a outro hospital).</b> Fica registrado o tipo de ciclo, mas não há itens, PCD nem biológico e o ciclo <b>não entra nos indicadores da CME</b>. Escolha um ciclo de carga e o turno e salve.':'<b>Ciclo sem material.</b> Não há itens, PCD nem biológico neste ciclo. Escolha o turno e salve.';
   if(!carga){$('bio').value='Não';$('imp').value='Não';$('b1').className=$('b2').className='h';itens=[];lista()}
 }
 async function nome(){const m=$('mat').value.trim();if(!m)return;const s=await getDoc(doc(db,'colaboradores',m)).catch(()=>null),x=$('nomeOp'),ok=s&&s.exists()&&s.data().ativo!==false;
-  x.className=ok?'':'e';x.textContent=ok?s.data().nome:'Matrícula não cadastrada';if(ok)$('scan').focus()}
+  x.className=ok?'':'e';x.textContent=ok?s.data().nome:'Matrícula não cadastrada';if(ok)proxCampo()}
+// Depois da matrícula: ciclo com material vai para o item; sem material vai para o botão salvar; sem ciclo volta para o ciclo
+function proxCampo(){if(!$('tipo').value)return $('tipo').focus();const ic=$('itensCard');if(ic&&ic.style.display!=='none')$('scan').focus();else $('salvar').focus()}
+// Item escolhido: o cursor vai para a quantidade; Enter na quantidade lança e volta para o próximo item
+let PEND=null;
+function escolhe(c){PEND=c;$('sugest').innerHTML='';const b=$('busca');if(b)b.style.display='none';$('scan').value='';
+  $('previa').innerHTML=`→ <b>${esc(c.item)}</b> · ${esc(c.setor||'sem setor')} · <b>digite a quantidade e tecle Enter</b>${infoCad(c)?'<br><span style="color:var(--wr);font-weight:600">'+esc(infoCad(c))+'</span>':''}`;
+  const q=$('sq');q.value=1;q.focus();q.select()}
 function achaItem(v){
   const pool=[...CAT,...CATP],n=norm(v),cand=[v],z=v.replace(/^0+(?=\d)/,'');if(z!==v)cand.push(z);
   const mt=v.match(/(?:cod(?:igo)?|id|item)\s*[=:]\s*([\w-]+)/i);if(mt)cand.push(mt[1]);
@@ -197,7 +208,7 @@ function achaItem(v){
   return[]}
 const qtdSq=()=>{const e=$('sq'),v=Math.floor(+(e&&e.value)||1);return Math.max(1,Math.min(999,v))};
 function previa(){
-  const p=$('previa');if(!p)return;const v=($('scan').value||'').trim();if(v.length<2){p.textContent='';return}
+  const p=$('previa');if(!p)return;if(PEND)return;const v=($('scan').value||'').trim();if(v.length<2){p.textContent='';return}
   const r=achaItem(v),q=qtdSq();
   p.innerHTML=r.length===1?`→ <b>${esc(r[0].item)}</b> · ${esc(r[0].setor||'sem setor')} · quantidade a lançar: <span class="big">${q}</span>${infoCad(r[0])?'<br><span style="color:var(--wr);font-weight:600">'+esc(infoCad(r[0]))+'</span>':''}`:r.length>1?r.length+' itens parecidos. Continue digitando ou tecle Enter para escolher.':'Nenhum item encontrado. Tecle Enter para solicitar o cadastro.'}
 function poe(c,q){
@@ -216,7 +227,7 @@ function poe(c,q){
   $('scan').focus()}
 function addItem(v){if(!v)return;$('sugest').innerHTML='';$('previa').textContent='';
   const r=achaItem(v);
-  if(r.length===1)return poe(r[0]);
+  if(r.length===1)return escolhe(r[0]);
   if(r.length>1){$('sugest').innerHTML='<div style="font-size:13px;color:var(--mut);margin-bottom:4px">Vários itens encontrados. Toque no correto:</div>'+r.map(c=>`<button type="button" class="btn sec" data-cod="${esc(c.codigo)}" style="margin:0 6px 6px 0;padding:6px 10px;font-size:13px">${esc(c.codigo)} · ${esc(c.item)}${c.status==='PENDENTE'?' (aguardando aprovação)':''}</button>`).join('');return}
   abreNovo(v)}
 function abreNovo(v){
@@ -244,6 +255,30 @@ async function solicitaItem(){
     poe(c);const dl=$('cat');if(dl)dl.innerHTML+=`<option value="${esc(nm)}">`;
     msg('Solicitação nº '+n+' enviada ao enfermeiro. O item já está neste ciclo; pode continuar.','o');
   }catch(e){x.textContent='Erro: '+(e.code||e.message)}}
+// ---------- Quantidade rápida e consulta de itens (lupa) ----------
+// Enter na quantidade lança o item escolhido. Se chegar um código bipado no campo de quantidade (o leitor digita muito rápido),
+// não usa como quantidade: avisa para informar a quantidade do item anterior primeiro.
+function ligaQtd(el,pend,lanca,semPend,aviso){let t0=0;
+  el.addEventListener('keydown',x=>{
+    if(x.key!=='Enter'){if(!t0||el.value===''||el.selectionStart===0)t0=Date.now();return}
+    x.preventDefault();const c=pend();const dt=Date.now()-t0;t0=0;
+    if(!c)return semPend();
+    const raw=String(el.value||'').trim();
+    if(raw.length>=3&&dt<120){el.value=1;el.select();return aviso('Parece que você bipou outro item. Primeiro informe a quantidade de "'+c.item+'" e tecle Enter.')}
+    if(!/^\d+$/.test(raw)||+raw<1){el.select();return aviso('Informe a quantidade de "'+c.item+'" (número a partir de 1) e tecle Enter.')}
+    if(+raw>999){el.select();return aviso('Quantidade máxima por lançamento: 999.')}
+    lanca(c)})}
+function abreBusca(box,pool,pega,bloq){
+  if(box.style.display!=='none'){box.style.display='none';return}
+  box.style.display='';
+  box.innerHTML=`<div style="display:flex;gap:8px;align-items:center"><input id="bq" autocomplete="off" placeholder="Procure por nome, nº ou setor" style="flex:1"><button type="button" class="btn sec" id="bqx" style="padding:6px 12px">Fechar</button></div><div class="bl" id="bl"></div>`;
+  const lst=pool.slice().sort((a,b)=>String(a.item).localeCompare(String(b.item),'pt-BR'));
+  const desenha=()=>{const q=norm($('bq').value),f=lst.filter(c=>!q||norm(c.item).includes(q)||String(c.codigo).includes(q)||norm((c.setores||[c.setor]).join(' ')).includes(q)),m=f.slice(0,200);
+    $('bl').innerHTML=(m.length?m.map(c=>{const b=bloq?bloq(c):'';return `<button type="button" data-cod="${esc(c.codigo)}" class="${b?'nb':''}"><b>${esc(c.item)}</b><span>nº ${esc(c.codigo)} · ${esc((c.setores||[c.setor]).filter(Boolean).join(', ')||'sem setor')}${c.status==='PENDENTE'?' · aguardando aprovação':''}${b?' · '+esc(b):''}</span></button>`}).join(''):'<p class="mut" style="margin:8px">Nenhum item encontrado.</p>')+(f.length>200?`<p class="mut" style="margin:8px">Mostrando 200 de ${f.length}. Digite para filtrar.</p>`:'')};
+  $('bq').oninput=desenha;desenha();$('bq').focus();
+  $('bq').addEventListener('keydown',x=>{if(x.key==='Escape'){box.style.display='none'}});
+  $('bqx').onclick=()=>{box.style.display='none'};
+  $('bl').onclick=ev=>{const b=ev.target.closest('button[data-cod]');if(!b)return;const c=pool.find(y=>String(y.codigo)===b.dataset.cod);if(c){box.style.display='none';pega(c)}}}
 const faixaLin=i=>i.numDe!=null&&i.numAte!=null?`<span class="mut" style="font-size:13px">de ${i.numDe} a ${i.numAte}</span>`:'';
 function opmeCel(i,k){
   if(!i.opme)return '';const o=i.opme,st='min-height:36px;padding:6px 8px';
@@ -312,6 +347,7 @@ function validar(p,e,vapor){
 }
 
 async function salvar(){
+  if(!$('tipo').value){msg('Escolha o tipo de ciclo.');return $('tipo').focus()}
   const rtv=$('retro')?$('retro').value:'',rt=rtv?new Date(rtv).getTime():0;
   if(rtv&&!(rt>0))return msg('Data e hora do retroativo inválidas.');
   if(rt&&!confirm('LANÇAMENTO RETROATIVO\n\nO ciclo será registrado com a data e hora '+dataHora(rt)+'.\nConfira o lote e o turno.\n\nOK = lançar\nCancelar = voltar'))return;

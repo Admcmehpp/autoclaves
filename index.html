@@ -106,7 +106,7 @@ details summary{cursor:pointer;font-weight:700}
 <script>
 // Ajusta a folha impressa para caber em UMA folha A4: começa em 90% e reduz só o necessário (o verso do biológico continua na 2ª página).
 window.ajustaFolha=function(f){
-  var A=280,AL=282,mm=96/25.4,max=0.9,min=0.4,z=max,lo,hi,k; // A: altura usada na medida (com folga); AL: altura que a folha ocupa na página (A4 com margem de 6 mm = 285 mm)
+  var A=256,AL=258,mm=96/25.4,max=0.9,min=0.4,z=max,lo,hi,k; // A: altura usada na medida (com folga); AL: altura que a folha ocupa na página (A4 com margem de 6 mm = 285 mm)
   // mede já com a escala aplicada (igual ao papel)
   function cabe(t){f.style.zoom=t;f.style.width=(198/t)+'mm';var l=f.querySelectorAll('.wrap,.bd'),i;for(i=0;i<l.length;i++)if(l[i].getBoundingClientRect().height/mm>A)return false;return true}
   try{
@@ -117,5 +117,5 @@ window.ajustaFolha=function(f){
   f.style.setProperty('--z',z);f.style.setProperty('--w',(198/z)+'mm');f.style.setProperty('--alt',(AL/z)+'mm');
   return z};
 </script>
-<script type="importmap">{"imports":{"./core.js":"./core.js?v=20261222k","./autoclaves.js":"./autoclaves.js?v=20261222k","./termo.js":"./termo.js?v=20261222k","./etiquetas.js":"./etiquetas.js?v=20261222k","./consulta.js":"./consulta.js?v=20261222k","./firebase-config.js":"./firebase-config.js?v=20261222k"}}</script>
+<script type="importmap">{"imports":{"./core.js":"./core.js?v=20261222l","./autoclaves.js":"./autoclaves.js?v=20261222l","./termo.js":"./termo.js?v=20261222l","./etiquetas.js":"./etiquetas.js?v=20261222l","./consulta.js":"./consulta.js?v=20261222l","./firebase-config.js":"./firebase-config.js?v=20261222l"}}</script>
 <script type="module">if(location.hash.indexOf('#e=')===0)import("./consulta.js");else import("./core.js");</script></body></html>

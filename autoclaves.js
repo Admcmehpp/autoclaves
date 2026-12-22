@@ -5,19 +5,14 @@ import {$,LOGO,ME,PERFIL,auth,civil,dataHora,db,dtc,esc,lblDia,msg,norm,now,root
 
 
 // Prazos em minutos (alterar aqui, no código)
-const CFG={bd:24*60,val:24*60,vac:6*60,quente:150,aviso:30,pcdMax:500};
+const CFG={bd:24*60,val:24*60,vaz:24*60,vac:6*60,quente:150,aviso:30,pcdMax:500};
 const AUTOS=[{id:'AUTO_1',nome:'AUTO 1',tipo:'VAPOR'},{id:'AUTO_2',nome:'AUTO 2',tipo:'VAPOR'},{id:'AUTO_3',nome:'AUTO 3',tipo:'VAPOR'},{id:'AUTO_4',nome:'AUTO 4',tipo:'PEROXIDO'}];
 const TIPOS={VAPOR:{BORRACHA:'Borrachas 121 °C',INSTR:'Instrumental 134 °C',PESADO:'Instrumental pesado 134 °C',VACUO:'Teste de vácuo',BOWIE:'Bowie-Dick',PRE:'Pré-aquecimento'},
  PEROXIDO:{RAPIDO:'Rápido sem lúmen',SEMLUMEN:'Ciclo sem lúmen',COMLUMEN:'Ciclo com lúmen',FLEXIVEL:'Ciclo flexível',VAZAMENTO:'Teste de vazamento'}};
 const CARGA={BORRACHA:1,INSTR:1,PESADO:1,RAPIDO:1,SEMLUMEN:1,COMLUMEN:1,FLEXIVEL:1};
-// Agente esterilizante VAPROX HC (copo da V-PRO maX 2): vale 14 dias depois de instalado.
-// Rendimento (STERIS, consumíveis V-PRO): copo grande PB011 = 15 ciclos padrão (ou 30 Rápidos sem lúmen);
-// copo pequeno PB012 = 4 ciclos padrão (ou 8 Rápidos). Lúmen, Sem lúmen e Flexível injetam 4 pulsos de agente;
-// o Rápido sem lúmen injeta 2 pulsos (metade). O teste de vazamento não usa agente.
-const AG={dias:14,ciclos:15};
-const COPOS={15:'Copo grande (PB011) · 15 ciclos padrão ou 30 rápidos',4:'Copo pequeno (PB012) · 4 ciclos padrão ou 8 rápidos'};
-const capAg=e=>+e.agCap||AG.ciclos;
-const avisoAg=cap=>cap>=10?3:1; // avisa quando restarem 3 ciclos (copo grande) ou 1 ciclo (copo pequeno)
+// Agente esterilizante (copo V-PRO): vale 14 dias depois de instalado e rende 15 ciclos (Rápido sem lúmen conta 0,5).
+// Confira no manual do equipamento; para mudar, altere aqui.
+const AG={dias:14,ciclos:15,avisoCiclos:3};
 const PESO={RAPIDO:.5,SEMLUMEN:1,COMLUMEN:1,FLEXIVEL:1};
 const CICLOS4=[['RAPIDO','Rápido sem lúmen'],['SEMLUMEN','Ciclo sem lúmen'],['COMLUMEN','Ciclo com lúmen'],['FLEXIVEL','Ciclo flexível']];
 function pascoa(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mes=Math.floor((h+l-7*m+114)/31),dia=((h+l-7*m+114)%31)+1;return Date.UTC(y,mes-1,dia)/864e5}
@@ -27,32 +22,6 @@ function feriado(d){const t=new Date(d*864e5),y=t.getUTCFullYear(),md=(t.getUTCM
 const naoUtil=d=>{const w=new Date(d*864e5).getUTCDay();return w===0||w===6||feriado(d)};
 const fmtN=x=>String(Math.round(x*2)/2).replace('.',',');
 const MOTIVOS={VALIDACAO:'Validação do dia',IMPLANTAVEL:'Carga com implantável',EMERGENCIA:'Carga de emergência',POS_MANUTENCAO:'Pós-manutenção'};
-// Peças com número (ex.: fibra laser nº 3): cada peça é uma linha e tem a sua contagem de usos (coleção usos)
-const XLSXURL='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/xlsx.mjs';
-const refId=r=>String(r||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toUpperCase().replace(/[^0-9A-Z_-]+/g,'-').slice(0,40);
-const simNao=v=>['sim','s','x','1','true','verdadeiro'].includes(norm(v));
-const nomeIt=i=>esc(i.item)+(i.ref?' · nº '+esc(i.ref):'')+(i.tam?' · tam. '+esc(i.tam):'')+opmeTxt(i.opme);
-// OPME: o técnico digita o nome completo do paciente, mas o sistema guarda só as iniciais
-const PREP=['da','de','do','das','dos','e','d','di','du','del'];
-function iniciais(t){
-  const w=String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z\s.]/g,' ').split(/[\s.]+/).filter(Boolean);
-  if(w.length===1&&w[0].length<=4&&w[0]===w[0].toUpperCase())return w[0].split('').join('.')+'.';
-  return w.filter(x=>!PREP.includes(x.toLowerCase())).map(x=>x[0].toUpperCase()+'.').join('').slice(0,16)}
-const opmeTxt=o=>o?' · OPME: pac. '+esc(o.pac)+' · '+esc(o.emp)+' · Cir. '+esc(o.cir):'';
-const opmeBase=()=>LASTOPME?{...LASTOPME}:{pac:'',emp:'',cir:''};
-// O que o técnico informa em cada peça: nº da peça, tamanho ou os dois
-const IDENT={'':'Nada (lança só a quantidade)',NUM:'Nº da peça',TAM:'Tamanho',AMBOS:'Nº da peça e tamanho'};
-const identOf=c=>c.pedeRef&&c.pedeTam?'AMBOS':c.pedeRef?'NUM':c.pedeTam?'TAM':'';
-const porPeca=c=>!!(c.pedeRef||c.pedeTam);
-// Planilha: "Nº", "Tamanho", "Nº e tamanho", "Nada" (e "Sim/Não" das versões anteriores) → código; null se não reconhecer
-function leIdent(t){const v=norm(t).replace(/[º°.]/g,'').replace(/\s+/g,' ').trim();if(!v||['nada','nao','-'].includes(v))return '';
-  const num=v==='sim'||/^(n|no|num|numero)( |$)/.test(v),tam=/(^| )tam(anho)?( |$)/.test(v);return num&&tam?'AMBOS':num?'NUM':tam?'TAM':null}
-const tamLista=t=>[...new Set(String(t||'').split(/[;\n]/).map(x=>x.trim().replace(/\s+/g,' ')).filter(Boolean))].slice(0,40);
-const temFaixa=c=>Number.isInteger(c.numDe)&&Number.isInteger(c.numAte);
-const faixaTxt=c=>temFaixa(c)?c.numDe+' a '+c.numAte:'';
-const infoCad=c=>[c.opme?'OPME':'',c.pedeRef?'pede nº da peça'+(temFaixa(c)?' ('+faixaTxt(c)+')':''):'',c.pedeTam?'pede tamanho'+((c.tamanhos||[]).length?' ('+c.tamanhos.join(', ')+')':''):'',c.obs?'Obs.: '+c.obs:''].filter(Boolean).join(' · ');
-// Lê "0-20", "0 a 20" ou "0 até 20" → [0,20]
-function leFaixa(t){t=String(t||'').trim();if(!t)return null;const m=t.match(/^(\d{1,6})\s*(?:-|a|até|ate)\s*(\d{1,6})$/i);if(!m)return false;const a=+m[1],b=+m[2];return a<=b?[a,b]:false}
 
 const L=(ts,min)=>ts?Math.round((ts.toMillis()+min*6e4-now())/6e4):null;
 const fmt=m=>{const a=Math.abs(m),h=Math.floor(a/60),mm=a%60;return(m<0?'vencido há ':'')+h+'h'+(mm<10?'0':'')+mm};
@@ -91,7 +60,7 @@ function chip(n,m,pend){let c='',t,g;
   return `<div class="chip ${c}"><b>${n}</b><span>${g} ${t}</span></div>`}
 function painel(){
   const e=EST[A.id]||{},v=A.tipo==='VAPOR',bd=L(e.tBowie,CFG.bd),vl=L(e.tVal,CFG.val);let h='';
-  if(v)h+=chip('Bowie-Dick (24 h)',bd,true);h+=chip('Validação com biológico (24 h)',vl,true);
+  if(v)h+=chip('Bowie-Dick (24 h)',bd,true);if(!v)h+=chip('Teste de vazamento (24 h)',L(e.tVaz,CFG.vaz),true);h+=chip('Validação com biológico (24 h)',vl,true);
   if(v)h+=chip('Máquina aquecida (2h30)',L(e.tQuente,CFG.quente),false)+chip('Teste de vácuo (6 h)',L(e.tVac,CFG.vac),false);
   if(v){const u=e.pcd||0,r=CFG.pcdMax-u;h+=`<div class="chip ${u>=CFG.pcdMax?'er':r<=50?'wr':'ok'}"><b>PCD (reusos)</b><span>${u>=CFG.pcdMax?'✖ Vencido: troca necessária':(r<=50?'! ':'✔ ')+u+'/'+CFG.pcdMax+' · restam '+r}</span></div>`}
   if(!v){const g=agStat(e);h+=`<div class="chip ${g.c}"><b>Agente esterilizante</b><span>${g.g} ${g.txt}</span></div>`;const at=$('agTxt');if(at)at.textContent=g.det||'Nenhum agente registrado. Registre a troca para começar a contar a validade e os ciclos.'}
@@ -99,7 +68,7 @@ function painel(){
   {const pr=$('parAviso'),p=PAR[A.nome];if(pr){pr.style.display=p?'block':'none';pr.textContent=p?'MÁQUINA PARADA desde '+dataHora(p.inicio&&p.inicio.toMillis?p.inicio.toMillis():now())+' ('+p.motivo+'). Quando voltar a operar, use "Máquina liberada" em Ocorrências.':''}}
   const pa=$('pcdAviso');if(pa){const venc=v&&(e.pcd||0)>=CFG.pcdMax;pa.style.display=venc?'block':'none';
     if(!v){const g=agStat(e);pa.style.display=g.nivel?'block':'none';pa.textContent=g.nivel?g.msg:''}else pa.textContent=venc?'PCD VENCIDO ('+CFG.pcdMax+' reusos). Não use este PCD. Só o enfermeiro (nível 2) ou o administrador cadastra o novo PCD, pelo botão "Trocar PCD". Enquanto isso, as cargas ficam bloqueadas.':''}
-  const av=[];if(v&&bd>0&&bd<=CFG.aviso)av.push('O Bowie-Dick vence em '+fmt(bd));if(vl>0&&vl<=CFG.aviso)av.push('A validação com biológico vence em '+fmt(vl));
+  const av=[];if(v&&bd>0&&bd<=CFG.aviso)av.push('O Bowie-Dick vence em '+fmt(bd));if(vl>0&&vl<=CFG.aviso)av.push('A validação com biológico vence em '+fmt(vl));{const vz=L(e.tVaz,CFG.vaz);if(!v&&vz>0&&vz<=CFG.aviso)av.push('O teste de vazamento vence em '+fmt(vz))}
   const b=$('balao');b.style.display=av.length?'block':'none';
   b.textContent=av.length?'ATENÇÃO! '+av.join(' e ')+'. Se o ciclo não for realizado, o equipamento será bloqueado para novas cargas.':'';
 }
@@ -111,7 +80,7 @@ function render(){
   const op=Object.keys(t).map(k=>`<option value="${k}">${t[k]}</option>`).join(''),mo=Object.keys(MOTIVOS).map(k=>`<option value="${k}">${MOTIVOS[k]}</option>`).join('');
   root.innerHTML=`${tabsHtml()}
   <div id="chips"></div><div id="pcdAviso"></div><div id="balao"></div><div id="abAviso" class="aviso"></div><div id="parAviso" class="aviso"></div>
-  ${v?'':`<div class="card" id="agCard"><h2>Agente esterilizante (V-PRO)</h2><div id="agTxt"></div><p class="mut" style="font-size:13px;margin:6px 0">Cada ciclo desconta do copo: Lúmen, Sem lúmen e Flexível = 1 ciclo; Rápido sem lúmen = ½ ciclo; teste de vazamento = não desconta. Os ciclos da Engenharia clínica e da Contingência também descontam.</p><label for="agCap">Copo que será instalado na troca</label><select id="agCap" style="max-width:420px">${Object.keys(COPOS).sort((a,b)=>b-a).map(k=>`<option value="${k}">${COPOS[k]}</option>`).join('')}</select><br><button type="button" class="btn" id="trocaAg" style="margin-top:8px">Registrar troca do agente</button></div>`}
+  ${v?'':`<div class="card" id="agCard"><h2>Agente esterilizante (V-PRO)</h2><div id="agTxt"></div><button type="button" class="btn" id="trocaAg" style="margin-top:8px">Registrar troca do agente</button></div>`}
   <details class="card" id="ocCard"><summary>Ocorrências: ciclo abortado e máquina parada</summary>
    <h3>Sinalizar ciclo abortado</h3><p style="margin:0 0 6px;color:var(--mut);font-size:13px">Use quando a máquina abortar um ciclo que já foi salvo. O enfermeiro revisa e confirma. O material do lote entra na conta de desperdício.</p>
    <div class="g"><div><label for="abl">Lote do ciclo (${A.nome})</label><input id="abl" inputmode="numeric" value="${e.lote||''}"></div>
@@ -126,6 +95,7 @@ function render(){
    <div><label for="exe">Executor</label><select id="exe"><option value="CME">CME</option><option value="ENGENHARIA">Engenharia clínica</option><option value="CONTINGENCIA">Contingência (outro hospital)</option></select></div>
    <div id="hospBox" class="h"><label for="hosp">Hospital atendido (opcional)</label><input id="hosp" maxlength="60" autocomplete="off"></div>
    <div><label for="turno">Turno (automático${ME.perfil==='OPERADOR'?'':'; você pode corrigir'})</label><select id="turno" ${ME.perfil==='OPERADOR'?'disabled':''}>${TURNOS.map(x=>`<option ${x===turnoAuto()?'selected':''}>${x}</option>`).join('')}</select></div>
+   ${ME.perfil==='ADMIN'?'<div><label for="retro">Lançamento retroativo (só administrador): data e hora em que o ciclo foi feito</label><input id="retro" type="datetime-local"><div style="font-size:12px;color:var(--mut);margin-top:3px">Deixe em branco para um ciclo de agora. Use o lote e o turno da folha. Não vale mais de 7 dias atrás.</div></div>':''}
    ${v?`<div id="pcdBox"><label for="pcd">Nº do reuso do PCD (preenchido pelo sistema)</label><input id="pcd" value="${(e.pcd||0)+1}" readonly>${ME.perfil!=='OPERADOR'?'<button type="button" class="btn" id="trocaPcd" style="margin-top:6px;padding:6px 10px;font-size:13px">Trocar PCD (cadastrar novo)</button>':''}</div>`:''}
   </div></div>
   <div class="card" id="bioCard"><h2>Biológico</h2><div id="avisoBio" class="aviso"></div><div class="g">
@@ -147,8 +117,6 @@ function render(){
   <div class="card"><h2>Reimprimir ciclo</h2><label for="rl">Número do lote da ${A.nome}</label><div style="display:flex;gap:8px"><input id="rl" inputmode="numeric" style="max-width:180px"><button class="btn sec" id="reimp" type="button">Reimprimir</button></div></div>
   ${ME.perfil==='ADMIN'?`<details class="card" id="admBox" style="margin-top:14px"><summary>Administração do módulo</summary>
    <h3>Setores (usados no cadastro de itens e nos indicadores)</h3><div style="display:flex;gap:8px;flex-wrap:wrap"><input id="sn" placeholder="Ex.: Centro Cirúrgico" style="max-width:260px"><button class="btn" id="adds" type="button">Adicionar setor</button></div><div id="slist" style="margin-top:8px"></div><div id="msg5"></div>
-   <h3>Impressão</h3><label style="display:flex;gap:8px;align-items:center;font-weight:500;color:var(--tx)"><input type="checkbox" id="vbio" ${IMPCFG.versoBio?'checked':''} style="width:auto;min-height:0"> Imprimir a 2ª página (verso) para colar a etiqueta com o resultado do biológico</label><div id="msg8" class="mut" style="font-size:13px;margin-top:4px">${IMPCFG.versoBio?'Ligado: ciclos com biológico saem com a 2ª página.':'Desligado: ciclos com biológico saem só com a 1ª página.'}</div>
-   <h3>Empresas de OPME (aparecem na lista para o técnico)</h3><div style="display:flex;gap:8px;flex-wrap:wrap"><input id="en" placeholder="Nome da empresa" maxlength="60" style="max-width:260px"><button class="btn" id="adde" type="button">Adicionar empresa</button></div><div id="elist" style="margin-top:8px"></div><div id="msg7"></div>
 </details>`:''}`;
   painel();lista();avisoN2();
   bindTabs();
@@ -159,8 +127,6 @@ function render(){
   $('sq').addEventListener('keydown',x=>{if(x.key==='Enter'){x.preventDefault();$('scan').focus()}});
   $('tipo').onchange=atualiza;$('exe').onchange=atualiza;atualiza();$('abreNovo').onclick=()=>abreNovo('');$('fechaNovo').onclick=()=>{$('novoItem').style.display='none'};$('enviaNovo').onclick=solicitaItem;$('sugest').onclick=ev=>{const b=ev.target.closest('button[data-cod]');if(b){const c=[...CAT,...CATP].find(y=>String(y.codigo)===b.dataset.cod);if(c)poe(c)}};
   $('salvar').onclick=salvar;$('reimp').onclick=reimprimir;if($('trocaPcd'))$('trocaPcd').onclick=trocarPcd;if($('trocaAg'))$('trocaAg').onclick=trocarAgente;$('abbtn').onclick=sinalizarAborto;if($('parIni'))$('parIni').onclick=iniciaParada;if($('parFim'))$('parFim').onclick=fimParada;
-    if($('vbio'))$('vbio').onchange=salvaVerso;
-    if($('adde')){$('adde').onclick=addEmp;listaEmp();$('elist').onclick=ev=>{const b=ev.target.closest('button[data-e]');if(b)tiraEmp(b.dataset.e)}}
     if($('adds')){$('adds').onclick=addSetor;listaSetores();$('slist').onclick=ev=>{const b=ev.target.closest('button[data-s]');if(b)tiraSetor(b.dataset.s)}}
   $('mat').focus();
 }
@@ -192,20 +158,14 @@ const qtdSq=()=>{const e=$('sq'),v=Math.floor(+(e&&e.value)||1);return Math.max(
 function previa(){
   const p=$('previa');if(!p)return;const v=($('scan').value||'').trim();if(v.length<2){p.textContent='';return}
   const r=achaItem(v),q=qtdSq();
-  p.innerHTML=r.length===1?`→ <b>${esc(r[0].item)}</b> · ${esc(r[0].setor||'sem setor')} · quantidade a lançar: <span class="big">${q}</span>${infoCad(r[0])?'<br><span style="color:var(--wr);font-weight:600">'+esc(infoCad(r[0]))+'</span>':''}`:r.length>1?r.length+' itens parecidos. Continue digitando ou tecle Enter para escolher.':'Nenhum item encontrado. Tecle Enter para solicitar o cadastro.'}
+  p.innerHTML=r.length===1?`→ <b>${esc(r[0].item)}</b> · ${esc(r[0].setor||'sem setor')} · quantidade a lançar: <span class="big">${q}</span>`:r.length>1?r.length+' itens parecidos. Continue digitando ou tecle Enter para escolher.':'Nenhum item encontrado. Tecle Enter para solicitar o cadastro.'}
 function poe(c,q){
   q=q||qtdSq();
   if(q>=30&&!confirm('Lançar '+q+' unidades de "'+c.item+'"?\n\nConfira se a quantidade está certa.'))return;
   const pend=c.status==='PENDENTE';
-  if(porPeca(c)&&!pend){
-    for(let k=0;k<q;k++)itens.push({item:c.item,setor:c.setor||'',qtd:1,bio:c.bio===true,cad:!!c.codigo,pend:false,cod:String(c.codigo),ciclos:c.ciclos||null,lumen:c.lumen===true,pedeRef:!!c.pedeRef,pedeTam:!!c.pedeTam,tamanhos:c.tamanhos||[],numDe:temFaixa(c)?c.numDe:null,numAte:temFaixa(c)?c.numAte:null,ref:'',tam:'',...(c.opme?{opme:opmeBase()}:{})});
-    ULT=c.item;$('sq').value=1;$('previa').textContent='';$('sugest').innerHTML='';$('novoItem').style.display='none';lista();
-    $('ultimo').innerHTML=`✔ <b>${esc(c.item)}</b> · ${q} peça(s). <b>Informe ${c.pedeRef&&c.pedeTam?'o número e o tamanho':c.pedeRef?'o número':'o tamanho'} de cada peça</b> na lista abaixo${c.pedeRef&&temFaixa(c)?' (nº de '+faixaTxt(c)+')':''}.${c.obs?'<br>Obs.: '+esc(c.obs):''}`;
-    const vz=[...document.querySelectorAll('#lista .arf,#lista .atm')].find(x=>!x.value);if(vz)vz.focus();return}
-  let f=c.opme&&!pend?null:itens.find(i=>i.item===c.item&&!i.opme);if(f)f.qtd=(+f.qtd||0)+q;else{f={item:c.item,setor:c.setor||'',qtd:q,bio:c.bio===true,cad:!pend&&!!c.codigo,pend,cod:c.codigo,ciclos:c.ciclos||null,lumen:c.lumen===true,...(c.opme&&!pend?{opme:opmeBase()}:{})};itens.push(f)}
-  if(f.opme){setTimeout(()=>{const e=[...document.querySelectorAll('#lista .opac')].find(x=>!x.value);if(e)e.focus()},0)}
+  let f=itens.find(i=>i.item===c.item);if(f)f.qtd=(+f.qtd||0)+q;else{f={item:c.item,setor:c.setor||'',qtd:q,bio:c.bio===true,cad:!pend&&!!c.codigo,pend,cod:c.codigo,ciclos:c.ciclos||null,lumen:c.lumen===true};itens.push(f)}
   ULT=c.item;$('sq').value=1;$('previa').textContent='';$('sugest').innerHTML='';$('novoItem').style.display='none';lista();
-  $('ultimo').innerHTML=`✔ <b>${esc(c.item)}</b> · lançado <span class="big">+${q}</span> · total deste item no ciclo: <span class="big">${f.qtd}</span>${c.obs?'<br>Obs.: '+esc(c.obs):''}`;
+  $('ultimo').innerHTML=`✔ <b>${esc(c.item)}</b> · lançado <span class="big">+${q}</span> · total deste item no ciclo: <span class="big">${f.qtd}</span>`;
   $('scan').focus()}
 function addItem(v){if(!v)return;$('sugest').innerHTML='';$('previa').textContent='';
   const r=achaItem(v);
@@ -237,36 +197,23 @@ async function solicitaItem(){
     poe(c);const dl=$('cat');if(dl)dl.innerHTML+=`<option value="${esc(nm)}">`;
     msg('Solicitação nº '+n+' enviada ao enfermeiro. O item já está neste ciclo; pode continuar.','o');
   }catch(e){x.textContent='Erro: '+(e.code||e.message)}}
-const faixaLin=i=>i.numDe!=null&&i.numAte!=null?`<span class="mut" style="font-size:13px">de ${i.numDe} a ${i.numAte}</span>`:'';
-function opmeCel(i,k){
-  if(!i.opme)return '';const o=i.opme,st='min-height:36px;padding:6px 8px';
-  const emp=EMPRESAS.length?`<select class="oemp" data-k="${k}" style="width:190px;${st}"><option value="">Empresa…</option>${[...new Set([...EMPRESAS,...(o.emp&&!EMPRESAS.includes(o.emp)?[o.emp]:[])])].map(e=>`<option ${e===o.emp?'selected':''}>${esc(e)}</option>`).join('')}</select>`:`<input class="oemp" data-k="${k}" value="${esc(o.emp)}" placeholder="Empresa" maxlength="60" autocomplete="off" style="width:170px;${st}">`;
-  return `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><input class="opac" data-k="${k}" value="${esc(o.pac)}" placeholder="Paciente: nome completo (fica só as iniciais)" maxlength="120" autocomplete="off" style="width:260px;${st}">${emp}<input class="ocir" data-k="${k}" value="${esc(o.cir)}" placeholder="Cirurgião" maxlength="60" autocomplete="off" style="width:180px;${st}"></div>`}
-function lista(){let n=0;$('lista').innerHTML=itens.length?'<tr><th>Item</th><th>Setor</th><th>Qtd / nº da peça</th><th></th></tr>'+itens.map((i,k)=>{n+=+i.qtd||0;
-  const tamCel=i.pedeTam?((i.tamanhos||[]).length?`<select class="atm" data-k="${k}" style="width:130px;min-height:36px"><option value="">tamanho…</option>${i.tamanhos.map(t=>`<option ${t===i.tam?'selected':''}>${esc(t)}</option>`).join('')}</select>`:`<input class="atm" data-k="${k}" value="${esc(i.tam)}" placeholder="tamanho" maxlength="20" autocomplete="off" style="width:110px;min-height:36px">`):'';
-  const cel=porPeca(i)?(i.pedeRef?`<input class="arf" data-k="${k}" value="${esc(i.ref)}" placeholder="nº da peça" maxlength="30" autocomplete="off" style="width:130px;min-height:36px"> `:'')+tamCel+' '+(i.pedeRef?faixaLin(i):''):`<input type="number" min="1" value="${i.qtd}" data-k="${k}" class="q">`;
-  return `<tr class="${i.item===ULT?'ult':''}"><td>${esc(i.item)}${i.opme?' <span class="tag" style="background:#5b2a86;color:#fff">OPME</span>':''}${i.pend?' <span class="tag" style="background:#8a5a00">aguardando aprovação do cadastro</span>':''}${i.bio?' <span class="tag">exige biológico</span>':''}${i.lumen&&A.tipo!=='VAPOR'?' <span class="tag">com lúmen</span>':''}${opmeCel(i,k)}</td><td>${esc(i.setor)}</td><td>${cel}</td><td><button class="x" data-d="${k}" aria-label="Remover">×</button></td></tr>`}).join(''):'';
+function lista(){let n=0;$('lista').innerHTML=itens.length?'<tr><th>Item</th><th>Setor</th><th>Qtd</th><th></th></tr>'+itens.map((i,k)=>{n+=+i.qtd||0;
+  return `<tr class="${i.item===ULT?'ult':''}"><td>${esc(i.item)}${i.pend?' <span class="tag" style="background:#8a5a00">aguardando aprovação do cadastro</span>':''}${i.bio?' <span class="tag">exige biológico</span>':''}${i.lumen&&A.tipo!=='VAPOR'?' <span class="tag">com lúmen</span>':''}</td><td>${esc(i.setor)}</td><td><input type="number" min="1" value="${i.qtd}" data-k="${k}" class="q"></td><td><button class="x" data-d="${k}" aria-label="Remover">×</button></td></tr>`}).join(''):'';
   $('tot').textContent='Total de itens: '+n;checaBio();
   document.querySelectorAll('.q').forEach(i=>i.onchange=()=>{const v=Math.floor(+i.value);if(!(v>=1))itens[+i.dataset.k].qtd=1;else itens[+i.dataset.k].qtd=Math.min(v,999);if(v>=30&&!confirm('Confirma '+v+' unidades de "'+itens[+i.dataset.k].item+'"?'))itens[+i.dataset.k].qtd=1;ULT=itens[+i.dataset.k].item;lista();$('ultimo').innerHTML='Quantidade de <b>'+esc(itens[+i.dataset.k].item)+'</b> corrigida para <span class="big">'+itens[+i.dataset.k].qtd+'</span>'});
-  document.querySelectorAll('#lista .atm').forEach(i=>{i.onchange=()=>setTam(+i.dataset.k,i.value);if(i.tagName==='INPUT')i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();i.blur()}}});
-  document.querySelectorAll('#lista .arf').forEach(i=>{i.onchange=()=>setRef(+i.dataset.k,i.value);i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();i.blur()}}});
-  document.querySelectorAll('#lista .opac').forEach(i=>{i.onchange=()=>{const it=itens[+i.dataset.k];if(!it)return;it.opme.pac=iniciais(i.value);i.value=it.opme.pac;LASTOPME={...it.opme}};i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();i.blur()}}});
-  document.querySelectorAll('#lista .oemp,#lista .ocir').forEach(i=>{i.onchange=()=>{const it=itens[+i.dataset.k];if(!it)return;it.opme[i.classList.contains('oemp')?'emp':'cir']=i.value.trim().replace(/\s+/g,' ');LASTOPME={...it.opme}}});
-  document.querySelectorAll('#lista .x').forEach(b=>b.onclick=()=>{itens.splice(+b.dataset.d,1);lista()})}
-function proxVazio(){const nx=[...document.querySelectorAll('#lista .arf,#lista .atm')].find(x=>!x.value);if(nx)nx.focus();else if($('scan'))$('scan').focus()}
-function setTam(k,v){const it=itens[k];if(!it)return;it.tam=String(v||'').trim().replace(/\s+/g,' ').slice(0,20);lista();proxVazio()}
-function setRef(k,v){
-  const it=itens[k];if(!it)return;v=String(v||'').trim().slice(0,30);it.ref=v;
-  if(v&&it.numDe!=null&&it.numAte!=null){const n=Number(v);if(!/^\d+$/.test(v)||n<it.numDe||n>it.numAte){it.ref='';lista();return msg('Número inválido para '+it.item+': use de '+it.numDe+' a '+it.numAte+'.')}it.ref=String(n)}
-  if(it.ref&&itens.some((o,j)=>j!==k&&o.pedeRef&&o.cod===it.cod&&refId(o.ref)===refId(it.ref))){const r=it.ref;it.ref='';lista();return msg('O nº '+r+' de '+it.item+' já está neste ciclo.')}
-  lista();
-  proxVazio()}
+  document.querySelectorAll('.x').forEach(b=>b.onclick=()=>{itens.splice(+b.dataset.d,1);lista()})}
+
 function validar(p,e,vapor){
   const E=m=>{throw new Error(m)},eng=p.executor==='ENGENHARIA',cont=p.executor==='CONTINGENCIA',carga=!!CARGA[p.tipo]&&!eng,mat=carga&&!cont;
   if(cont&&!CARGA[p.tipo])E('Contingência vale só para ciclos de carga. Escolha o tipo de ciclo de carga ou mude o executor.');
   const its=p.itens.filter(i=>+i.qtd>0),total=its.reduce((s,i)=>s+ +i.qtd,0);
   const bio=p.bio==='Sim',val=bio&&p.motivoBio==='VALIDACAO',pode=ME.perfil!=='OPERADOR',prox=(e.lote||0)+1;
-  if(!/^\d+$/.test(p.lote)||+p.lote!==prox)E('Lote incorreto. O próximo lote é '+prox+'.');
+  const retro=p.retro||0;
+  if(retro){if(ME.perfil!=='ADMIN')E('Só o administrador faz lançamento retroativo.');
+    if(!(retro<=now()))E('A data e hora do lançamento retroativo não pode estar no futuro.');
+    if(retro<now()-7*864e5)E('Lançamento retroativo só vale para os últimos 7 dias.');
+    if(!/^\d+$/.test(p.lote)||+p.lote<1||+p.lote>prox)E('Lote incorreto. Para lançamento retroativo use um lote até '+prox+' (o número da folha).')}
+  else if(!/^\d+$/.test(p.lote)||+p.lote!==prox)E('Lote incorreto. O próximo lote é '+prox+'.');
   if(!p.turno)E('Informe o turno.');
   if(!TIPOS[A.tipo][p.tipo])E('Tipo de ciclo inválido.');
   if(!mat&&(total||bio||p.pcd))E('Este ciclo não usa itens, PCD nem biológico.');
@@ -283,56 +230,60 @@ function validar(p,e,vapor){
     if(pp>CFG.pcdMax)E('PCD VENCIDO: já foram usados '+CFG.pcdMax+' reusos. Chame um enfermeiro (nível 2) ou o administrador para cadastrar um novo PCD.');
     if(pcd!==pp)E('PCD incorreto. O próximo reuso é '+pp+'. Atualize a página e tente de novo.')}
   else if(p.pcd)E('PCD não se aplica a este ciclo.');
-  const bloq=[],bd=L(e.tBowie,CFG.bd),vl=L(e.tVal,CFG.val),aud=[];
+  const bloq=[],bd=L(e.tBowie,CFG.bd),vl=L(e.tVal,CFG.val),vz=L(e.tVaz,CFG.vaz),aud=[];
+  if(!retro){
   if(vapor&&(carga||val)&&(bd==null||bd<=0))bloq.push('Bowie-Dick vencido ou não realizado');
-  if(carga&&!val&&(vl==null||vl<=0))bloq.push('Validação com biológico vencida ou não realizada');
-  if(val&&vapor&&e.cargaAposBowie)E('Já houve carga depois do último Bowie-Dick. Use outro motivo para o biológico.');
+  if(!vapor&&carga&&(vz==null||vz<=0))bloq.push('Teste de vazamento vencido ou não realizado (obrigatório a cada 24 h)');
+  if(carga&&!val&&(vl==null||vl<=0))bloq.push('Validação com biológico vencida ou não realizada');}
+  if(retro)aud.push(['RETROATIVO','Lançamento retroativo de '+dataHora(retro)+' | lote '+p.lote+' | '+TIPOS[A.tipo][p.tipo]+(p.just?' | '+p.just:'')]);
+  if(!retro&&val&&vapor&&e.cargaAposBowie)E('Já houve carga depois do último Bowie-Dick. Use outro motivo para o biológico.');
   if(bloq.length){if(!pode||!p.just)E('BLOQUEADO: '+bloq.join('; ')+(pode?'. Informe a justificativa de liberação.':'. Chame um enfermeiro para liberar.'));aud.push(['LIBERACAO',bloq.join('; ')+' | '+p.just])}
   const q=L(e.tQuente,CFG.quente);
-  if(vapor&&carga&&q!=null&&q<0){if(!p.ciente)E('CIENTE');aud.push(['SEM_PREAQUECIMENTO','Carga com máquina parada há mais de 2h30'])}
+  if(!retro&&vapor&&carga&&q!=null&&q<0){if(!p.ciente)E('CIENTE');aud.push(['SEM_PREAQUECIMENTO','Carga com máquina parada há mais de 2h30'])}
   return{its,total,pcd,carga,bio,val,eng,cont,aud};
 }
 
 async function salvar(){
-  {const pr=PAR[A.nome];if(pr&&!confirm('Esta autoclave está registrada como PARADA ('+pr.motivo+').\n\nRegistrar o ciclo mesmo assim?'))return}
+  const rtv=$('retro')?$('retro').value:'',rt=rtv?new Date(rtv).getTime():0;
+  if(rtv&&!(rt>0))return msg('Data e hora do retroativo inválidas.');
+  if(rt&&!confirm('LANÇAMENTO RETROATIVO\n\nO ciclo será registrado com a data e hora '+dataHora(rt)+'.\nConfira o lote e o turno.\n\nOK = lançar\nCancelar = voltar'))return;
+  if(!rt){const pr=PAR[A.nome];if(pr&&!confirm('Esta autoclave está registrada como PARADA ('+pr.motivo+').\n\nRegistrar o ciclo mesmo assim?'))return}
   const v=A.tipo==='VAPOR',tipo=$('tipo').value,eng=$('exe').value==='ENGENHARIA',carga=!!CARGA[tipo]&&!eng,e0=EST[A.id]||{},q=L(e0.tQuente,CFG.quente);
   let ciente=false;
-  if(v&&carga&&q!=null&&q<0){
+  if(!rt&&v&&carga&&q!=null&&q<0){
     if(!confirm('ATENÇÃO! O equipamento está parado há mais de 2h30. Realize o ciclo de pré-aquecimento antes da carga. Sem esse ciclo, o equipamento pode abortar e todo o material pode ser perdido.\n\nOK = prosseguir mesmo assim\nCancelar = voltar'))return;ciente=true}
   const tot=itens.reduce((x,i)=>x+(+i.qtd||0),0);
   const p={mat:$('mat').value.trim(),lote:$('lote').value.trim(),tipo,executor:$('exe').value,turno:(ME.perfil==='OPERADOR'?turnoAuto():$('turno').value),pcd:($('pcd')&&carga&&tot>0)?$('pcd').value.trim():'',
-    hosp:($('hosp').value||'').trim(),bio:$('bio').value,motivoBio:$('mb').value,loteBio:$('lb').value.trim(),imp:$('imp').value==='Sim',itens,ciente,just:$('just').value.trim()};
-  const pc=(CARGA[tipo]&&!eng&&$('exe').value!=='CONTINGENCIA')?itens.filter(i=>porPeca(i)&&+i.qtd>0):[],sem=pc.filter(i=>(i.pedeRef&&!i.ref)||(i.pedeTam&&!i.tam));
-  if(sem.length)return msg('Informe o número e/ou o tamanho de cada peça: '+[...new Set(sem.map(i=>i.item))].join(', ')+'.');
-  const opf=(CARGA[tipo]&&!eng&&$('exe').value!=='CONTINGENCIA')?itens.filter(i=>i.opme&&+i.qtd>0&&(!i.opme.pac||!i.opme.emp||!i.opme.cir)):[];
-  if(opf.length)return msg('OPME: preencha paciente, empresa e cirurgião de: '+[...new Set(opf.map(i=>i.item))].join(', ')+'.');
-  if(!v&&PESO[tipo]){const ea=EST[A.id]||{};if(ea.agVence){const rest=capAg(ea)-(ea.agUso||0);
-    if(rest<PESO[tipo]&&!confirm('Pelo sistema, o agente esterilizante não tem o suficiente para este ciclo: o ciclo usa '+fmtN(PESO[tipo])+' e resta '+fmtN(Math.max(0,rest))+'.\n\nSe o copo já foi trocado na máquina, clique em Cancelar e use "Registrar troca do agente" antes.\n\nSalvar mesmo assim?'))return msg('Ciclo não salvo. Registre a troca do agente e salve de novo.')}}
+    hosp:($('hosp').value||'').trim(),bio:$('bio').value,motivoBio:$('mb').value,loteBio:$('lb').value.trim(),imp:$('imp').value==='Sim',itens,ciente,just:$('just').value.trim(),retro:rt};
   msg('Salvando…','o');let r;
   try{
     await runTransaction(db,async tx=>{
       const er=doc(db,'estado',A.id),es=await tx.get(er),cs=await tx.get(doc(db,'colaboradores',p.mat));
       if(!cs.exists()||cs.data().ativo===false)throw new Error('Matrícula do operador não cadastrada.');
       const e=es.exists()?es.data():{};r=validar(p,e,v);
-      const n={lote:+p.lote,atualizadoEm:serverTimestamp()};
+      const cr=doc(db,'ciclos',A.id+'_'+String(p.lote).padStart(6,'0'));
+      if(p.retro&&(await tx.get(cr)).exists())throw new Error('O lote '+p.lote+' da '+A.nome+' já está registrado no sistema. Confira o número na folha.');
+      const rt=p.retro,tsx=rt?new Date(rt):serverTimestamp(),mais=k=>!rt||!e[k]||rt>e[k].toMillis();
+      const n={lote:Math.max(+p.lote,e.lote||0),atualizadoEm:serverTimestamp()};
       if(r.pcd)n.pcd=r.pcd;
-      if(tipo==='BOWIE'){n.tBowie=serverTimestamp();n.cargaAposBowie=false}
-      if(tipo==='VACUO')n.tVac=serverTimestamp();
-      if(r.bio&&r.val)n.tVal=serverTimestamp();
-      if(r.carga)n.cargaAposBowie=true;
-      if(!v&&PESO[tipo])n.agUso=(e.agUso||0)+PESO[tipo];
-      if(!r.eng&&['BORRACHA','INSTR','PESADO','PRE'].includes(tipo))n.tQuente=serverTimestamp();
+      if(tipo==='BOWIE'&&mais('tBowie')){n.tBowie=tsx;if(!rt)n.cargaAposBowie=false}
+      if(tipo==='VACUO'&&mais('tVac'))n.tVac=tsx;
+      if(tipo==='VAZAMENTO'&&!v&&mais('tVaz'))n.tVaz=tsx;
+      if(r.bio&&r.val&&mais('tVal'))n.tVal=tsx;
+      if(r.carga&&(!rt||!e.tBowie||rt>=e.tBowie.toMillis()))n.cargaAposBowie=true;
+      if(!v&&r.carga)n.agUso=(e.agUso||0)+(PESO[tipo]||1);
+      if(!r.eng&&['BORRACHA','INSTR','PESADO','PRE'].includes(tipo)&&mais('tQuente'))n.tQuente=tsx;
       tx.set(er,n,{merge:true});
-      tx.set(doc(db,'ciclos',A.id+'_'+String(p.lote).padStart(6,'0')),{autoclave:A.nome,lote:+p.lote,tipo,executor:p.executor,turno:p.turno,matricula:p.mat,operador:cs.data().nome,
+      tx.set(cr,{autoclave:A.nome,lote:+p.lote,tipo,executor:p.executor,turno:p.turno,matricula:p.mat,operador:cs.data().nome,
         registradoPor:ME.mat,pcd:r.pcd||null,pcdId:r.pcd?(e.pcdId||''):'',bio:r.bio?'Sim':'Não',motivoBio:r.bio?p.motivoBio:'',loteBio:r.bio?p.loteBio:'',implantavel:p.imp,agente:v?'':(e.agId||''),
-        itens:r.its.map(i=>({item:i.item,setor:i.setor,qtd:+i.qtd,bio:!!i.bio,lumen:!!i.lumen,...(i.pend?{pend:true,cod:String(i.cod||'')}:{}),...(porPeca(i)?{cod:String(i.cod),...(i.pedeRef?{ref:i.ref}:{}),...(i.pedeTam?{tam:i.tam}:{})}:{}),...(i.opme?{opme:{pac:i.opme.pac,emp:i.opme.emp,cir:i.opme.cir}}:{})})),hospital:r.cont?p.hosp:'',total:r.total,liberacao:p.just||'',semPre:!!p.ciente,criadoEm:serverTimestamp()});
+        itens:r.its.map(i=>({item:i.item,setor:i.setor,qtd:+i.qtd,bio:!!i.bio,lumen:!!i.lumen,...(i.pend?{pend:true,cod:String(i.cod||'')}:{})})),hospital:r.cont?p.hosp:'',total:r.total,liberacao:p.just||'',semPre:!!p.ciente,criadoEm:tsx,...(rt?{retro:true,registradoEm:serverTimestamp()}:{})});
     });
     for(const[a,d]of r.aud)await addDoc(collection(db,'auditoria'),{criadoEm:serverTimestamp(),autoclave:A.nome,lote:+p.lote,matricula:ME.mat,acao:a,detalhe:d});
     const sn=await getDoc(doc(db,'ciclos',A.id+'_'+String(p.lote).padStart(6,'0')));
-    await loadEst();itens=[];LASTOPME=null;render();if(!v)publicaAlerta();
+    await loadEst();itens=[];render();if(!v)publicaAlerta();
     msg('Ciclo salvo.'+(r.pcd&&r.pcd>=CFG.pcdMax-50?' Atenção: PCD no uso '+r.pcd+' de '+CFG.pcdMax+'.'+(r.pcd>=CFG.pcdMax?' Foi o último reuso: troque o PCD antes da próxima carga.':''):''),'o');
     if(sn.exists())imprimir(sn.data(),false);
-    if(p.mat!==ME.mat){setAviso('Ciclo salvo. A matrícula do ciclo ('+p.mat+') era diferente da matrícula que estava logada ('+ME.mat+'); por isso o sistema saiu. Entre com a sua matrícula.');setTimeout(()=>signOut(auth),1500)}
+    if(p.mat!==ME.mat&&!p.retro){setAviso('Ciclo salvo. A matrícula do ciclo ('+p.mat+') era diferente da matrícula que estava logada ('+ME.mat+'); por isso o sistema saiu. Entre com a sua matrícula.');setTimeout(()=>signOut(auth),1500)}
   }catch(err){
     const t=String(err.message||err);if(t==='CIENTE')return msg('Confirme a ciência do alerta de 2h30 para salvar.');
     if(t.includes('BLOQUEADO')&&ME.perfil!=='OPERADOR')$('lib').className='card';
@@ -380,11 +331,11 @@ function folha(c,reimp){
   const its=c.itens||[],setores={};
   its.forEach(i=>{const k=i.setor||'Sem setor';(setores[k]=setores[k]||[]).push(i)});
   const nomes=Object.keys(setores);
-  const blocos=nomes.map(k=>`<div class="setor"><table><tr><th colspan="2">${esc(k)}</th></tr>${setores[k].map(i=>`<tr><td>${nomeIt(i)}</td><td style="width:11mm;text-align:center">${esc(i.qtd)}</td></tr>`).join('')}</table></div>`).join('');
+  const blocos=nomes.map(k=>`<div class="setor"><table><tr><th colspan="2">${esc(k)}</th></tr>${setores[k].map(i=>`<tr><td>${esc(i.item)}</td><td style="width:11mm;text-align:center">${esc(i.qtd)}</td></tr>`).join('')}</table></div>`).join('');
   const rs=nomes.map(k=>[k,setores[k].reduce((x,i)=>x+(+i.qtd||0),0)]);let resumo='';
   for(let i=0;i<rs.length;i+=2){const a=rs[i],b=rs[i+1];resumo+=`<tr><td>${esc(a[0])}</td><td style="text-align:center;width:14mm">${a[1]}</td>${b?`<td>${esc(b[0])}</td><td style="text-align:center;width:14mm">${b[1]}</td>`:'<td></td><td></td>'}</tr>`}
   const reg=String(c.autoclave).replace(' ','_')+'_'+String(c.lote).padStart(6,'0');
-  const verso=bio&&IMPCFG.versoBio?`<div class="verso"><h2>Verso: resultado do biológico</h2><table>
+  const verso=bio?`<div class="verso"><h2>Verso: resultado do biológico</h2><table>
     <tr><td><b>Autoclave:</b> ${esc(c.autoclave)}</td><td><b>Lote do ciclo:</b> ${esc(c.lote)}</td></tr>
     <tr><td colspan="2"><b>Data/hora do registro:</b> ${fdt(c.criadoEm)}</td></tr>
     <tr><td><b>Motivo:</b> ${esc(MOTIVOS[c.motivoBio]||c.motivoBio)}</td><td><b>Lote do biológico:</b> ${esc(c.loteBio)}</td></tr></table>
@@ -442,7 +393,7 @@ const stOf=c=>c.status||'APROVADO';
 const CURTO={RAPIDO:'Rápido',SEMLUMEN:'Sem lúmen',COMLUMEN:'Com lúmen',FLEXIVEL:'Flexível'};
 function tabsHtml(){return `<div id="tabs">${AUTOS.map(a=>`<button class="${!VIEW&&a.id===A.id?'on':''}" data-a="${a.id}">${a.nome}<small>${a.tipo==='VAPOR'?'Vapor':'Peróxido de hidrogênio'}</small></button>`).join('')}${ME.perfil!=='OPERADOR'?`<button class="${VIEW==='CAD'?'on':''}" data-a="CAD">Cadastro<small>Itens e aprovações</small></button><button class="${VIEW==='IND'?'on':''}" data-a="IND">Indicadores<small>Painel e Excel</small></button>`:''}</div>`}
 function bindTabs(){document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{if(b.dataset.a==='CAD'){VIEW='CAD';return renderCad()}if(b.dataset.a==='IND')return renderInd();VIEW='';A=AUTOS.find(a=>a.id===b.dataset.a);itens=[];render()})}
-function formItem(adm){return `<div class="g"><div><label for="ic">Nº / código (vazio = próximo número)</label><input id="ic" placeholder="automático"></div><div><label for="in">Descrição</label><input id="in"></div><div><label for="is">Setor</label>${SETORES.length?`<select id="is"><option value="">Selecione…</option>${SETORES.map(x=>`<option>${esc(x)}</option>`).join('')}</select>`:`<input id="is">`}</div><div><label for="iv">Valor unitário em R$ (opcional)</label><input id="iv" inputmode="decimal" placeholder="0,00"></div><div><label for="ib">Exige biológico?</label><select id="ib"><option>Não</option><option>Sim</option></select></div><div><label for="il">Tem lúmen?</label><select id="il"><option>Não</option><option>Sim</option></select></div><div><label for="iopme">Material de OPME?</label><select id="iopme"><option>Não</option><option>Sim</option></select></div><div><label for="iref">Ao lançar, o técnico informa</label><select id="iref">${Object.keys(IDENT).map(k=>`<option value="${k}">${IDENT[k]}</option>`).join('')}</select></div><div><label for="nde">Números das peças: de</label><input id="nde" inputmode="numeric" autocomplete="off" placeholder="ex.: 0"></div><div><label for="nate">até</label><input id="nate" inputmode="numeric" autocomplete="off" placeholder="ex.: 20"></div><div><label for="itam">Tamanhos que existem (opcional, separe com ;)</label><input id="itam" maxlength="200" autocomplete="off" placeholder="ex.: 3,0; 3,5; 4,0"></div></div><div style="margin-top:8px"><label for="iobs">Observação (aparece para o técnico ao lançar o item)</label><input id="iobs" maxlength="200" autocomplete="off"></div><div style="margin-top:8px"><label>Ciclos da AUTO 4 em que este item pode ir (você decide; deixe tudo desmarcado se ele não vai na AUTO 4)</label>${CICLOS4.map(c=>`<label style="display:inline-flex;gap:6px;align-items:center;margin:4px 14px 0 0"><input type="checkbox" class="ck4" value="${c[0]}"> ${c[1]}</label>`).join('')}</div><button class="btn" id="addi" style="margin-top:8px">${adm?'Cadastrar item':'Enviar solicitação'}</button><div id="msg2" style="margin-top:8px"></div>`}
+function formItem(adm){return `<div class="g"><div><label for="ic">Nº / código (vazio = próximo número)</label><input id="ic" placeholder="automático"></div><div><label for="in">Descrição</label><input id="in"></div><div><label for="is">Setor</label>${SETORES.length?`<select id="is"><option value="">Selecione…</option>${SETORES.map(x=>`<option>${esc(x)}</option>`).join('')}</select>`:`<input id="is">`}</div><div><label for="iv">Valor unitário em R$ (opcional)</label><input id="iv" inputmode="decimal" placeholder="0,00"></div><div><label for="ib">Exige biológico?</label><select id="ib"><option>Não</option><option>Sim</option></select></div><div><label for="il">Tem lúmen?</label><select id="il"><option>Não</option><option>Sim</option></select></div></div><div style="margin-top:8px"><label>Ciclos da AUTO 4 em que este item pode ir (você decide; deixe tudo desmarcado se ele não vai na AUTO 4)</label>${CICLOS4.map(c=>`<label style="display:inline-flex;gap:6px;align-items:center;margin:4px 14px 0 0"><input type="checkbox" class="ck4" value="${c[0]}"> ${c[1]}</label>`).join('')}</div><button class="btn" id="addi" style="margin-top:8px">${adm?'Cadastrar item':'Enviar solicitação'}</button><div id="msg2" style="margin-top:8px"></div>`}
 async function renderCad(){
   VIEW='CAD';const adm=ME.perfil!=='OPERADOR';
   try{CADS=(await getDocs(collection(db,'catalogo'))).docs.map(d=>({codigo:d.id,...d.data()}))}catch(e){CADS=[]}
@@ -452,48 +403,34 @@ async function renderCad(){
   root.innerHTML=`${tabsHtml()}
   <div class="card"><h2>Itens cadastrados</h2>
    ${adm&&np?`<div class="aviso" style="display:block">Há ${np} solicitação(ões) de cadastro aguardando aprovação.</div>`:''}
-   <div class="g"><div><label for="fm">Mostrar</label><select id="fm"><option value="ULT">Últimos 5 cadastrados</option><option value="TODOS">Todos</option></select></div><div><label for="fs">Status</label><select id="fs"><option value="TODOS">Todos</option>${Object.keys(STATUS).map(k=>`<option value="${k}">${STATUS[k][1]}</option>`).join('')}</select></div>
+   <div class="g"><div><label for="fs">Status</label><select id="fs"><option value="TODOS">Todos</option>${Object.keys(STATUS).map(k=>`<option value="${k}">${STATUS[k][1]}</option>`).join('')}</select></div>
    <div><label for="fb">Buscar (código, item ou setor)</label><input id="fb" autocomplete="off"></div></div>
-   <div id="a_delbar" style="margin-top:8px"></div><div class="tw"><table id="tcad"></table></div><div id="mais" style="margin-top:6px"></div><div id="msgc" style="margin-top:8px"></div></div>
-  <div class="card" id="fcad"><h2>Cadastrar item</h2><p style="margin:0 0 8px;color:var(--mut)">Deixe o código vazio para o sistema dar o próximo número. Os técnicos também solicitam itens na tela do ciclo: eles aparecem aqui como <b>Pendente</b> para você revisar, ajustar e aprovar.</p>${formItem(adm)}</div>
-  <div class="card"><h2>Planilha: cadastrar vários itens ou exportar o cadastro</h2><p class="mut" style="margin:0 0 8px">1) Baixe o modelo em Excel. 2) Preencha uma linha por item (a aba "Listas" do modelo mostra os setores e os ciclos da AUTO 4). 3) Envie o arquivo: o sistema mostra um resumo e só importa depois que você confirmar. Linha com o mesmo código de um item existente atualiza esse item.</p>
-   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn sec" id="a_exp" type="button">Exportar cadastro (Excel)</button><button class="btn sec" id="a_mod" type="button">Baixar modelo</button><input type="file" id="a_arq" accept=".xlsx,.xls,.csv" style="max-width:340px"></div><div id="a_imp" style="margin-top:8px;white-space:pre-line"></div></div>`;
+   <div class="tw"><table id="tcad"></table></div><div id="msgc" style="margin-top:8px"></div></div>
+  <div class="card" id="fcad"><h2>Cadastrar item</h2><p style="margin:0 0 8px;color:var(--mut)">Deixe o código vazio para o sistema dar o próximo número. Os técnicos também solicitam itens na tela do ciclo: eles aparecem aqui como <b>Pendente</b> para você revisar, ajustar e aprovar.</p>${formItem(adm)}</div>`;
   bindTabs();$('fs').value=FS;$('fb').value=FB;tabela();
-  $('fm').value=MOSTRA;$('fm').onchange=()=>{MOSTRA=$('fm').value;tabela()};
   $('fs').onchange=()=>{FS=$('fs').value;tabela()};$('fb').oninput=()=>{FB=$('fb').value;tabela()};
-  $('addi').onclick=addCat;$('a_mod').onclick=baixaModelo;$('a_exp').onclick=exportaCad;$('a_arq').onchange=lePlanilha;
-  $('nde').oninput=$('nate').oninput=()=>{if(($('nde').value.trim()||$('nate').value.trim())&&!/NUM|AMBOS/.test($('iref').value))$('iref').value=$('iref').value==='TAM'?'AMBOS':'NUM'};
-  $('itam').oninput=()=>{if($('itam').value.trim()&&!/TAM|AMBOS/.test($('iref').value))$('iref').value=$('iref').value==='NUM'?'AMBOS':'TAM'};
+  $('addi').onclick=addCat;
   $('il').onchange=()=>{const l=$('il').value==='Sim';document.querySelectorAll('.ck4').forEach(k=>{k.checked=l?k.value==='COMLUMEN':true})};
-  $('tcad').onchange=ev=>{const k=ev.target;if(k.id==='a_sall'){LVIS.forEach(c=>k.checked?SEL.add(c):SEL.delete(c));tabela();return}if(k.classList.contains('a_sel')){k.checked?SEL.add(k.dataset.c):SEL.delete(k.dataset.c);barraSel()}};
-  $('a_delbar').onclick=ev=>{const b=ev.target.closest('button[data-sel]');if(!b)return;if(b.dataset.sel==='apaga')apagaItens([...SEL]);else{SEL.clear();tabela()}};
   $('tcad').onclick=ev=>{const b=ev.target.closest('button[data-ac]');if(!b)return;const c=b.dataset.c;
-    if(b.dataset.ac==='del')return apagaItens([c]);
     if(b.dataset.ac==='ok')decidir(c,'APROVADO');else if(b.dataset.ac==='no')decidir(c,'RECUSADO');else editar(c)};
 }
-const dtCad=c=>Math.max(tm(c.decididoEm),tm(c.solicitadoEm),tm(c.criadoEm));
 function tabela(){
   const q=FB.trim().toLowerCase(),adm=ME.perfil!=='OPERADOR';
-  let l=CADS.filter(c=>(FS==='TODOS'||stOf(c)===FS)&&(!q||[c.codigo,c.item,c.setor].some(v=>String(v||'').toLowerCase().includes(q))));
-  // Sem busca e sem filtro de status: mostra só os 5 últimos cadastrados (a escolha "Todos" mostra tudo)
-  const totF=l.length,cortou=MOSTRA==='ULT'&&!q&&FS==='TODOS'&&totF>5;
-  if(cortou)l=l.slice().sort((x,y)=>dtCad(y)-dtCad(x)).slice(0,5);
-  LVIS=l.map(c=>c.codigo);
-  $('tcad').innerHTML=l.length?'<tr><th><input type="checkbox" id="a_sall" title="Selecionar todos da lista" aria-label="Selecionar todos da lista" style="width:auto;min-height:0;margin:0"></th><th>Código</th><th>Item</th><th>Setor</th><th>Biológico</th><th>Lúmen</th><th>Valor</th><th>Ciclos AUTO 4</th><th>Status</th>'+(adm?'<th></th>':'')+'</tr>'+l.map(c=>{
+  const l=CADS.filter(c=>(FS==='TODOS'||stOf(c)===FS)&&(!q||[c.codigo,c.item,c.setor].some(v=>String(v||'').toLowerCase().includes(q))));
+  $('tcad').innerHTML=l.length?'<tr><th>Código</th><th>Item</th><th>Setor</th><th>Biológico</th><th>Lúmen</th><th>Valor</th><th>Ciclos AUTO 4</th><th>Status</th>'+(adm?'<th></th>':'')+'</tr>'+l.map(c=>{
     const st=stOf(c),sd=STATUS[st];
     let o='';if(c.solicitadoPor)o+='Solicitado por '+esc(c.solicitadoPor)+(dtc(c.solicitadoEm)?' em '+dtc(c.solicitadoEm):'');
     if(c.decididoPor)o+=(o?'<br>':'')+(st==='RECUSADO'?'Recusado':(c.solicitadoPor?'Solicitação aprovada':'Cadastrado'))+' por '+esc(c.decididoPor)+(dtc(c.decididoEm)?' em '+dtc(c.decididoEm):'');
     if(st==='RECUSADO'&&c.motivoRecusa)o+='<br>Motivo: '+esc(c.motivoRecusa);
     const bt=adm?(st==='PENDENTE'?`<button class="btn mini" data-ac="ok" data-c="${esc(c.codigo)}">Aprovar</button><button class="btn mini sec" data-ac="no" data-c="${esc(c.codigo)}">Recusar</button><button class="btn mini sec" data-ac="ed" data-c="${esc(c.codigo)}">Revisar</button>`:`<button class="btn mini sec" data-ac="ed" data-c="${esc(c.codigo)}">Editar</button>`):'';
-    return `<tr><td><input type="checkbox" class="a_sel" data-c="${esc(c.codigo)}" aria-label="Selecionar ${esc(c.item)}" ${SEL.has(c.codigo)?'checked':''} style="width:auto;min-height:0;margin:0"></td><td>${esc(c.codigo)}</td><td>${esc(c.item)}${infoCad(c)?'<span class="sub">'+esc(infoCad(c))+'</span>':''}</td><td>${esc(c.setor)}</td><td>${c.bio?'Sim':'Não'}</td><td>${c.lumen?'Sim':'Não'}</td><td>${c.valor!=null?'R$ '+Number(c.valor).toFixed(2).replace('.',','):'—'}</td><td>${(c.ciclos||[]).map(k=>CURTO[k]||k).join(', ')||'—'}</td><td><span class="st ${sd[0]}">${sd[1]}</span>${o?`<span class="sub">${o}</span>`:''}</td>${adm?`<td>${bt}<button class="btn mini sec" data-ac="del" data-c="${esc(c.codigo)}" style="color:var(--er);border-color:var(--er)">Apagar</button></td>`:''}</tr>`}).join(''):'<tr><td>Nenhum item encontrado.</td></tr>';
-;{const mi=$('mais');if(mi)mi.innerHTML=cortou?`<span class="mut">Mostrando os 5 últimos cadastrados de ${totF} itens. Para ver todos, escolha <b>Mostrar: Todos</b> ou busque pelo nome.</span> <button class="btn mini sec" type="button" id="vtodos">Ver todos</button>`:'';if($('vtodos'))$('vtodos').onclick=()=>{MOSTRA='TODOS';$('fm').value='TODOS';tabela()}};barraSel()}
+    return `<tr><td>${esc(c.codigo)}</td><td>${esc(c.item)}</td><td>${esc(c.setor)}</td><td>${c.bio?'Sim':'Não'}</td><td>${c.lumen?'Sim':'Não'}</td><td>${c.valor!=null?'R$ '+Number(c.valor).toFixed(2).replace('.',','):'—'}</td><td>${(c.ciclos||[]).map(k=>CURTO[k]||k).join(', ')||'—'}</td><td><span class="st ${sd[0]}">${sd[1]}</span>${o?`<span class="sub">${o}</span>`:''}</td>${adm?`<td>${bt}</td>`:''}</tr>`}).join(''):'<tr><td>Nenhum item encontrado.</td></tr>';
+}
 function editar(cod){
   const c=CADS.find(y=>y.codigo===cod);if(!c)return;
   $('ic').value=c.codigo;$('in').value=c.item||'';
   if($('is').tagName==='SELECT'&&c.setor&&![...$('is').options].some(o=>o.value===c.setor)){const o=document.createElement('option');o.textContent=c.setor;$('is').appendChild(o)}
   $('is').value=c.setor||'';$('iv').value=c.valor!=null?String(c.valor).replace('.',','):'';$('ib').value=c.bio?'Sim':'Não';$('il').value=c.lumen?'Sim':'Não';
   document.querySelectorAll('.ck4').forEach(k=>{k.checked=(c.ciclos||[]).includes(k.value)});
-  $('iopme').value=c.opme?'Sim':'Não';$('iref').value=identOf(c);$('itam').value=(c.tamanhos||[]).join('; ');$('nde').value=temFaixa(c)?c.numDe:'';$('nate').value=temFaixa(c)?c.numAte:'';$('iobs').value=c.obs||'';
   $('msg2').textContent=stOf(c)==='PENDENTE'?'Revise os dados e clique em "Cadastrar item" para aprovar com os ajustes.':'Altere o que precisar e clique em "Cadastrar item".';
   $('fcad').scrollIntoView({behavior:'smooth'});
 }
@@ -502,10 +439,8 @@ async function addCat(){
   if(!i)return x.textContent='Informe a descrição do item.';
   if(!s)return x.textContent='Escolha o setor.';
   if(c&&c.includes('/'))return x.textContent='O código não pode ter "/".';
-  const idt=$('iref').value,pedeRef=/NUM|AMBOS/.test(idt),pedeTam=/TAM|AMBOS/.test(idt),tamanhos=pedeTam?tamLista($('itam').value):[],da=$('nde').value.trim(),ate=$('nate').value.trim(),obs=$('iobs').value.trim().replace(/\s+/g,' ').slice(0,200);let numDe=null,numAte=null;
-  if(da||ate){if(!/^\d+$/.test(da)||!/^\d+$/.test(ate)||+da>+ate)return x.textContent='Números das peças: preencha "de" e "até" com números inteiros (ex.: de 0 até 20), ou deixe os dois vazios.';if(!pedeRef)return x.textContent='Para usar a faixa de números, escolha "Nº da peça" ou "Nº da peça e tamanho".';numDe=+da;numAte=+ate}
   const ex=CADS.find(y=>y.codigo===c);
-    const vl=parseFloat(String($('iv').value).replace(/\./g,'').replace(',','.')),d={item:i,setor:s,valor:isNaN(vl)?null:vl,bio:$('ib').value==='Sim',lumen:$('il').value==='Sim',ciclos:[...document.querySelectorAll('.ck4:checked')].map(k=>k.value),opme:$('iopme').value==='Sim',obs,pedeRef,pedeTam,tamanhos,numDe,numAte};
+    const vl=parseFloat(String($('iv').value).replace(/\./g,'').replace(',','.')),d={item:i,setor:s,valor:isNaN(vl)?null:vl,bio:$('ib').value==='Sim',lumen:$('il').value==='Sim',ciclos:[...document.querySelectorAll('.ck4:checked')].map(k=>k.value)};
   try{
     const full={...d,status:'APROVADO',ativo:true,decididoPor:ME.mat,decididoEm:serverTimestamp(),motivoRecusa:''};
     if(!c)c=String(await criaComNumero(full));else{await setDoc(doc(db,'catalogo',c),full,{merge:true});bumpCat()}
@@ -521,95 +456,12 @@ async function decidir(cod,st){
   const c=CADS.find(y=>y.codigo===cod);if(!c)return;
   try{
     await setDoc(doc(db,'catalogo',cod),{status:st,ativo:st==='APROVADO',decididoPor:ME.mat,decididoEm:serverTimestamp(),motivoRecusa:mot},{merge:true});bumpCat();
-    if(st==='APROVADO'){const n={codigo:cod,item:c.item,setor:c.setor,valor:c.valor,bio:c.bio,lumen:c.lumen,ciclos:c.ciclos,opme:!!c.opme,obs:c.obs||'',pedeRef:!!c.pedeRef,pedeTam:!!c.pedeTam,tamanhos:c.tamanhos||[],numDe:temFaixa(c)?c.numDe:null,numAte:temFaixa(c)?c.numAte:null},k=CAT.findIndex(y=>y.codigo===cod);if(k>=0)CAT[k]=n;else CAT.push(n)}
+    if(st==='APROVADO'){const n={codigo:cod,item:c.item,setor:c.setor,valor:c.valor,bio:c.bio,lumen:c.lumen,ciclos:c.ciclos},k=CAT.findIndex(y=>y.codigo===cod);if(k>=0)CAT[k]=n;else CAT.push(n)}
     CATP=CATP.filter(y=>y.codigo!==cod);
     await addDoc(collection(db,'auditoria'),{criadoEm:serverTimestamp(),matricula:ME.mat,acao:st==='APROVADO'?'APROVACAO_ITEM':'RECUSA_ITEM',detalhe:cod+' · '+c.item+(mot?' | '+mot:'')});
     await renderCad();$('msgc').textContent=st==='APROVADO'?'Solicitação aprovada.':'Solicitação recusada.';
   }catch(e){$('msgc').textContent='Erro: '+(e.code||e.message)}
 }
-
-// ===== Apagar itens do cadastro (um ou vários) — só enfermeiro (nível 2) e administrador =====
-let SEL=new Set(),LVIS=[];
-function barraSel(){
-  const b=$('a_delbar');if(!b)return;[...SEL].forEach(c=>{if(!CADS.some(y=>y.codigo===c))SEL.delete(c)});
-  const all=$('a_sall');if(all)all.checked=LVIS.length>0&&LVIS.every(c=>SEL.has(c));
-  b.innerHTML=SEL.size?`<div class="aviso" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0"><span>${SEL.size} item(ns) selecionado(s)</span><button class="btn mini" data-sel="apaga" type="button" style="background:#b3261e">Apagar selecionados</button><button class="btn mini sec" data-sel="limpa" type="button">Limpar seleção</button></div>`:''}
-async function apagaItens(cods){
-  if(ME.perfil==='OPERADOR')return;
-  const l=cods.map(c=>CADS.find(y=>y.codigo===c)).filter(Boolean),x=$('msgc');if(!l.length)return;
-  const nomes=l.slice(0,15).map(c=>'nº '+c.codigo+' · '+c.item).join('\n')+(l.length>15?'\n… e mais '+(l.length-15):'');
-  if(!confirm('APAGAR '+l.length+' item(ns) do cadastro?\n\n'+nomes+'\n\nO item some da lista e não pode mais ser lançado. Os ciclos que já usaram o item continuam no histórico com o nome dele. Não dá para desfazer.'))return;
-  let ok=0;const er=[];
-  for(const[j,c]of l.entries()){x.textContent='Apagando '+(j+1)+' de '+l.length+'…';
-    try{await deleteDoc(doc(db,'catalogo',c.codigo));SEL.delete(c.codigo);ok++}catch(e){er.push(c.codigo+' ('+(e.code||e.message)+')')}}
-  try{await addDoc(collection(db,'auditoria'),{criadoEm:serverTimestamp(),matricula:ME.mat,acao:'ITEM_APAGADO',detalhe:l.map(c=>c.codigo+' · '+c.item).join('; ').slice(0,900)})}catch(e){}
-  await bumpCat();try{await sincCat(true)}catch(e){}
-  await renderCad();$('msgc').textContent=ok+' item(ns) apagado(s).'+(er.length?' Não consegui apagar: '+er.join(', ')+'.':'')}
-// ===== Exportar o cadastro de itens (Excel) — mesmo formato do modelo de importação + situação =====
-const IDLBL={'':'Nada',NUM:'Nº',TAM:'Tamanho',AMBOS:'Nº e tamanho'};
-async function exportaCad(){
-  const x=$('a_imp');x.textContent='Gerando o arquivo…';
-  try{
-    const l=(await getDocs(collection(db,'catalogo'))).docs.map(d=>({codigo:d.id,...d.data()})).sort((a,b)=>String(a.item).localeCompare(String(b.item),'pt-BR'));
-    const sn=v=>v?'Sim':'Não',cic=c=>(c.ciclos||[]).map(k=>(CICLOS4.find(z=>z[0]===k)||[k,k])[1]).join('; ');
-    const rows=[[...COLS,'Situação','Solicitado por','Cadastrado/decidido por']];
-    l.forEach(c=>rows.push([c.codigo,c.item||'',c.setor||'',typeof c.valor==='number'?c.valor:'',sn(c.bio),sn(c.lumen),sn(c.opme),cic(c),c.obs||'',IDLBL[identOf(c)],temFaixa(c)?c.numDe+'-'+c.numAte:'',(c.tamanhos||[]).join('; '),(STATUS[stOf(c)]||[0,stOf(c)])[1],c.solicitadoPor||'',c.decididoPor||'']));
-    const X=await import(XLSXURL),wb=X.utils.book_new();
-    X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(rows),'Itens');
-    X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet([['Setores'],...SETORES.map(v=>[v]),[],['Empresas de OPME'],...EMPRESAS.map(v=>[v]),[],['Ciclos da AUTO 4'],...CICLOS4.map(c=>[c[1]])]),'Listas');
-    X.writeFile(wb,'Cadastro itens autoclaves '+new Date().toLocaleDateString('pt-BR').replace(/\//g,'-')+'.xlsx');
-    try{await addDoc(collection(db,'auditoria'),{criadoEm:serverTimestamp(),matricula:ME.mat,acao:'EXPORTACAO_CADASTRO',detalhe:l.length+' item(ns)'})}catch(e){}
-    x.textContent='Cadastro exportado: '+l.length+' item(ns). O arquivo pode ser enviado de volta pelo botão de importar (as colunas extras são ignoradas).';
-  }catch(e){x.textContent='Não consegui exportar: '+(e.message||e)}}
-// ===== Cadastro de vários itens por planilha (Excel) =====
-const COLS=['Código (opcional)','Descrição','Setor','Valor unitário R$ (opcional)','Exige biológico (Sim/Não)','Tem lúmen (Sim/Não)','OPME (Sim/Não)','Ciclos da AUTO 4 (separe com ;)','Observação','Informar ao lançar (Nada / Nº / Tamanho / Nº e tamanho)','Números das peças (ex.: 0-20)','Tamanhos (separe com ;)'];
-let IMP=[];
-async function baixaModelo(){
-  try{const X=await import(XLSXURL),wb=X.utils.book_new(),st=SETORES[0]||'Centro Cirúrgico';
-    X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet([COLS,['','Fibra laser',st,'','Não','Sim','Não','Ciclo com lúmen','Conferir a ponta','Nº','1-10',''],['','Caixa de instrumental',st,'350,00','Não','Não','Não','','','Nada','',''],['','Placa de OPME',st,'','Sim','Não','Sim','','','Nº e tamanho','0-20','3,0; 3,5; 4,0']]),'Itens');
-    X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet([['Ciclos da AUTO 4'],...CICLOS4.map(c=>[c[1]]),[],['Setores'],...SETORES.map(x=>[x])]),'Listas');
-    X.writeFile(wb,'Modelo itens autoclaves.xlsx')}
-  catch(e){$('a_imp').textContent='Não consegui gerar o modelo: '+(e.message||e)}}
-async function lePlanilha(){
-  const f=$('a_arq').files[0],x=$('a_imp');if(!f)return;x.textContent='Lendo o arquivo…';IMP=[];
-  try{
-    const X=await import(XLSXURL),wb=X.read(await f.arrayBuffer()),rows=X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''});
-    const cab=(rows[0]||[]).map(h=>norm(h)),col=k=>cab.findIndex(h=>h.startsWith(k));
-    const ci={cod:col('codigo'),item:col('descricao'),setor:col('setor'),valor:col('valor'),bio:col('exige bio'),lumen:col('tem lumen'),opme:col('opme'),cic:col('ciclos'),obs:col('observacao'),ref:col('informar')>=0?col('informar'):col('pede'),tam:col('tamanhos'),fx:col('numeros')};
-    if(ci.item<0)return x.textContent='Não encontrei a coluna "Descrição" na primeira linha. Use o modelo.';
-    const erros=[],vistos=new Set();
-    rows.slice(1).forEach((r,j)=>{
-      const g=k=>ci[k]<0?'':String(r[ci[k]]??'').trim(),lin=j+2,item=g('item').replace(/\s+/g,' '),setor=g('setor'),cod=g('cod').replace(/\s+/g,'');
-      if(!item&&!setor&&!cod)return;
-      const e=[];if(!item)e.push('sem descrição');if(!setor)e.push('sem setor');
-      const cic=[];g('cic').split(/[;\n]/).map(v=>v.trim()).filter(Boolean).forEach(v=>{const m=CICLOS4.find(c=>norm(c[1])===norm(v)||norm(CURTO[c[0]])===norm(v)||norm(c[0])===norm(v));if(m){if(!cic.includes(m[0]))cic.push(m[0])}else e.push('ciclo da AUTO 4 "'+v+'" não existe')});
-      const vs=g('valor');let valor=null;if(vs){valor=parseFloat(vs.replace(/R\$|\s/g,'').replace(/\.(?=\d{3}(\D|$))/g,'').replace(',','.'));if(isNaN(valor)){e.push('valor inválido');valor=null}}
-      const id=leIdent(g('ref')),pedeRef=!!id&&/NUM|AMBOS/.test(id),pedeTam=!!id&&/TAM|AMBOS/.test(id),tamanhos=pedeTam?tamLista(g('tam')):[],fx=leFaixa(g('fx'));
-      if(id===null)e.push('coluna "Informar ao lançar" com valor desconhecido: '+g('ref'));
-      if(fx===false)e.push('números das peças inválidos (use ex.: 0-20)');else if(fx&&!pedeRef)e.push('números das peças exigem "Nº" ou "Nº e tamanho"');
-      if(cod&&cod.includes('/'))e.push('código com "/"');
-      const k=cod||'#'+norm(item);if(vistos.has(k))e.push('repetido na planilha');vistos.add(k);
-      if(e.length)return erros.push('Linha '+lin+' ('+(item||'?')+'): '+e.join(', '));
-      const ex=cod?CADS.find(c=>c.codigo===cod):null,dup=!cod?CADS.find(c=>norm(c.item)===norm(item)&&stOf(c)!=='RECUSADO'):null;
-      IMP.push({lin,cod,item,setor,valor,bio:simNao(g('bio')),lumen:simNao(g('lumen')),opme:simNao(g('opme')),ciclos:cic,obs:g('obs').replace(/\s+/g,' ').slice(0,200),pedeRef,pedeTam,tamanhos,numDe:fx?fx[0]:null,numAte:fx?fx[1]:null,acao:ex?'ATUALIZA':dup?'PULA':'NOVO',dup})});
-    const nv=IMP.filter(i=>i.acao==='NOVO').length,at=IMP.filter(i=>i.acao==='ATUALIZA').length,pl=IMP.filter(i=>i.acao==='PULA');
-    const fora=[...new Set(IMP.filter(i=>i.acao!=='PULA').map(i=>i.setor).filter(v=>SETORES.length&&!SETORES.some(y=>norm(y)===norm(v))))];
-    let t='Arquivo: '+f.name+'\nItens novos: '+nv+'\nItens que serão atualizados (mesmo código): '+at;
-    if(pl.length)t+='\nJá existem com a mesma descrição (não serão importados): '+pl.length+'\n  '+pl.map(i=>i.item+' (nº '+i.dup.codigo+')').join('\n  ');
-    if(fora.length)t+='\nSetores que não estão na lista (serão aceitos como estão): '+fora.join(', ');
-    if(erros.length)t+='\n\nLinhas com erro (não serão importadas; corrija e envie de novo):\n  '+erros.join('\n  ');
-    x.innerHTML=esc(t)+(nv+at?`<br><button class="btn" id="a_impok" type="button" style="margin-top:8px">Importar ${nv+at} item(ns)</button>`:'');
-    if($('a_impok'))$('a_impok').onclick=importa;
-  }catch(e){x.textContent='Não consegui ler o arquivo: '+(e.message||e)}}
-async function importa(){
-  const l=IMP.filter(i=>i.acao!=='PULA'),x=$('a_imp');if(!l.length||!confirm('Importar '+l.length+' item(ns) já aprovados?'))return;
-  let ok=0;const er=[];
-  for(const[j,i]of l.entries()){x.textContent='Importando '+(j+1)+' de '+l.length+'…';
-    const d={item:i.item,setor:i.setor,valor:i.valor,bio:i.bio,lumen:i.lumen,opme:i.opme,ciclos:i.ciclos,obs:i.obs,pedeRef:i.pedeRef,pedeTam:i.pedeTam,tamanhos:i.tamanhos,numDe:i.numDe,numAte:i.numAte,status:'APROVADO',ativo:true,decididoPor:ME.mat,decididoEm:serverTimestamp(),motivoRecusa:''};
-    try{if(i.cod){await setDoc(doc(db,'catalogo',i.cod),d,{merge:true});bumpCat()}else{const n=await criaComNumero(d);CADS.push({codigo:String(n),...d})}ok++}
-    catch(e){er.push('Linha '+i.lin+' ('+i.item+'): '+(e.code||e.message))}}
-  try{await addDoc(collection(db,'auditoria'),{criadoEm:serverTimestamp(),matricula:ME.mat,acao:'IMPORTACAO_ITENS',detalhe:ok+' item(ns) pela planilha'})}catch(e){}
-  IMP=[];await sincCat(true);await renderCad();$('a_imp').textContent='Importados: '+ok+' item(ns).'+(er.length?'\nNão importados:\n'+er.join('\n'):'')}
 
 // ===== Indicadores =====
 const ATIPOS={...TIPOS.VAPOR,...TIPOS.PEROXIDO};
@@ -748,9 +600,9 @@ async function gravaBackup(){
 async function baixarExcel(){
   const R=IND.R,m=$('imsg');if(!R)return;
   const rows=IND.f,cic=[['Data/hora','Autoclave','Lote','Tipo','Executor','Turno','Matrícula','Operador','Reuso do PCD','Lote do PCD','Lote do agente','Biológico','Motivo do biológico','Lote do biológico','Implantável','Total de itens','Liberação (justificativa)','Sem pré-aquecimento']];
-  const ite=[['Data/hora','Autoclave','Lote','Tipo','Item','Setor','Qtd','Exige biológico','Nº da peça','Tamanho','OPME: paciente (iniciais)','OPME: empresa','OPME: cirurgião']];
+  const ite=[['Data/hora','Autoclave','Lote','Tipo','Item','Setor','Qtd','Exige biológico']];
   rows.forEach(r=>{cic.push([dataHora(r.ms),r.autoclave,r.lote,ATIPOS[r.tipo]||r.tipo,r.executor==='ENGENHARIA'?'Engenharia clínica':'CME',r.turno,r.matricula,r.operador,r.pcd||'',r.pcdId||'',r.agente||'',r.bio||'',r.motivoBio?(MOTIVOS[r.motivoBio]||r.motivoBio):'',r.loteBio||'',(r.implantavel===true||r.implantavel==='Sim')?'Sim':'Não',r.total||0,r.liberacao||'',r.semPre?'Sim':'']);
-    (r.itens||[]).forEach(i=>{const z=resItem(i);ite.push([dataHora(r.ms),r.autoclave,r.lote,ATIPOS[r.tipo]||r.tipo,z.item,z.setor,i.qtd,i.bio?'Sim':'Não',i.ref||'',i.tam||'',i.opme?i.opme.pac:'',i.opme?i.opme.emp:'',i.opme?i.opme.cir:''])})});
+    (r.itens||[]).forEach(i=>{const z=resItem(i);ite.push([dataHora(r.ms),r.autoclave,r.lote,ATIPOS[r.tipo]||r.tipo,z.item,z.setor,i.qtd,i.bio?'Sim':'Não'])})});
   const nome=(IND.bkp?'Backup CME ':'Indicadores CME ')+lblDia(civil(IND.ini))+' a '+lblDia(civil(IND.fim-1)),baixa=(blob,ext)=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nome.replace(/\//g,'-')+ext;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)};
   m.textContent='Gerando arquivo…';
   try{
@@ -768,17 +620,6 @@ async function baixarExcel(){
 }
 
 // ===== Setores, ocorrências (abortado, parada) =====
-async function salvaVerso(){
-  const on=$('vbio').checked,x=$('msg8');
-  try{await setDoc(doc(db,'config','impressao'),{versoBio:on,por:ME.mat,em:serverTimestamp()},{merge:true});IMPCFG.versoBio=on;
-    x.textContent=on?'Ligado: ciclos com biológico saem com a 2ª página.':'Desligado: ciclos com biológico saem só com a 1ª página.';
-    try{await addDoc(collection(db,'auditoria'),{criadoEm:serverTimestamp(),matricula:ME.mat,acao:'VERSO_BIOLOGICO',detalhe:on?'ligado':'desligado'})}catch(e){}}
-  catch(e){$('vbio').checked=!on;x.textContent='Erro: '+(e.code||e.message)}}
-function listaEmp(){const b=$('elist');if(b)b.innerHTML=EMPRESAS.length?EMPRESAS.map(x=>`<span class="tag" style="background:var(--in);color:var(--tx);margin:0 6px 6px 0">${esc(x)} <button type="button" data-e="${esc(x)}" aria-label="Remover ${esc(x)}" style="background:none;border:0;color:var(--er);cursor:pointer;font-size:18px">×</button></span>`).join(''):'<span class="mut">Nenhuma empresa cadastrada. Enquanto a lista estiver vazia, o técnico digita o nome da empresa.</span>'}
-async function gravaEmp(l,t){try{await setDoc(doc(db,'config','empresas'),{lista:l});EMPRESAS=l;listaEmp();$('msg7').textContent=t;try{await addDoc(collection(db,'auditoria'),{criadoEm:serverTimestamp(),matricula:ME.mat,acao:'EMPRESAS_OPME',detalhe:t})}catch(e){}}catch(e){$('msg7').textContent='Erro: '+(e.code||e.message)}}
-async function addEmp(){const n=$('en').value.trim().replace(/\s+/g,' ');if(!n)return $('msg7').textContent='Informe o nome da empresa.';
-  if(EMPRESAS.some(y=>norm(y)===norm(n)))return $('msg7').textContent='Essa empresa já existe.';$('en').value='';await gravaEmp([...EMPRESAS,n].sort((a,b)=>a.localeCompare(b,'pt-BR')),'Empresa "'+n+'" adicionada.')}
-async function tiraEmp(n){if(!confirm('Remover a empresa "'+n+'" da lista?'))return;await gravaEmp(EMPRESAS.filter(y=>y!==n),'Empresa "'+n+'" removida.')}
 function listaSetores(){const b=$('slist');if(b)b.innerHTML=SETORES.length?SETORES.map(x=>`<span class="tag" style="background:var(--in);color:var(--tx);margin:0 6px 6px 0">${esc(x)} <button class="x" data-s="${esc(x)}" aria-label="Remover">×</button></span>`).join(''):'<span class="mut">Nenhum setor cadastrado. Enquanto a lista estiver vazia, o setor do item é digitado à mão.</span>'}
 async function addSetor(){const n=$('sn').value.trim(),x=$('msg5');if(!n)return x.textContent='Informe o nome do setor.';
   if(SETORES.some(y=>y.toLowerCase()===n.toLowerCase()))return x.textContent='Esse setor já existe.';
@@ -869,25 +710,24 @@ function indX(){
 }
 function agStat(e){
   if(!e.agVence)return{nivel:1,c:'wr',g:'!',txt:'não registrado',msg:'Agente esterilizante não registrado. Use "Registrar troca do agente" para controlar validade e ciclos.',det:''};
-  const cap=capAg(e),uso=e.agUso||0,rest=Math.max(0,cap-uso),vd=civil(e.agVence),ant=naoUtil(vd)?2:1,dt=dataHora(e.agVence);
-  const porPrazo=now()>=e.agVence,porCiclo=uso>=cap,r=fmtN(rest);
-  const det='Lote do agente: '+(e.agId||'—')+' · '+(cap===4?'copo pequeno':'copo grande')+' · vence em '+dt+' · usados '+fmtN(uso)+' de '+cap+' ciclos padrão. Restam '+r+' ciclos padrão (Lúmen, Sem lúmen ou Flexível) ou '+fmtN(rest*2)+' Rápidos sem lúmen.';
-  if(porPrazo||porCiclo)return{nivel:2,c:'er',g:'✖',txt:'vencido: trocar',msg:'AGENTE ESTERILIZANTE VENCIDO ('+(porPrazo?'prazo de '+AG.dias+' dias':cap+' ciclos')+' esgotado). O equipamento descarta o que sobrou e pede agente novo. Troque o agente e registre a troca.',det};
-  const avPrazo=civil(now())>=vd-ant,avCiclo=rest<=avisoAg(cap);
+  const uso=e.agUso||0,rest=Math.max(0,AG.ciclos-uso),vd=civil(e.agVence),ant=naoUtil(vd)?2:1,dt=dataHora(e.agVence);
+  const porPrazo=now()>=e.agVence,porCiclo=uso>=AG.ciclos,r=fmtN(rest);
+  const det='Lote do agente: '+(e.agId||'—')+' · vence em '+dt+' · usados '+fmtN(uso)+' de '+AG.ciclos+' ciclos (restam '+r+').';
+  if(porPrazo||porCiclo)return{nivel:2,c:'er',g:'✖',txt:'vencido: trocar',msg:'AGENTE ESTERILIZANTE VENCIDO ('+(porPrazo?'prazo de '+AG.dias+' dias':AG.ciclos+' ciclos')+' esgotado). O equipamento descarta o que sobrou e pede agente novo. Troque o agente e registre a troca.',det};
+  const avPrazo=civil(now())>=vd-ant,avCiclo=rest<=AG.avisoCiclos;
   if(avPrazo||avCiclo)return{nivel:1,c:'wr',g:'!',txt:'vence '+dt.slice(0,5)+' · restam '+r,msg:'ATENÇÃO: o agente esterilizante está perto do vencimento (vence em '+dt+'; restam '+r+' ciclos). Providencie um agente novo.',det};
   return{nivel:0,c:'ok',g:'✔',txt:'vence '+dt.slice(0,5)+' · restam '+r,det};
 }
 async function trocarAgente(){
   const e=EST[A.id]||{},g=agStat(e);
-  const cap=+(($('agCap')||{}).value)||AG.ciclos;
-  const id=prompt('Registrar troca do agente esterilizante da '+A.nome+'.\n'+COPOS[cap]+'\n\nInforme o lote do NOVO agente (como está na embalagem):');
+  const id=prompt('Registrar troca do agente esterilizante da '+A.nome+'.\n\nInforme o lote do NOVO agente (como está na embalagem):');
   if(id===null)return;const idn=id.trim();if(!idn)return msg('Informe o lote do novo agente.');
   if(e.agVence&&g.nivel<2&&!confirm('O agente atual ainda está no prazo ('+g.det+'). Registrar a troca mesmo assim?'))return;
   const t=now(),venc=t+AG.dias*864e5;
   try{
     await runTransaction(db,async tx=>{
-      tx.set(doc(db,'estado',A.id),{agId:idn,agIni:t,agVence:venc,agUso:0,agCap:cap,agTrocaPor:ME.mat,atualizadoEm:serverTimestamp()},{merge:true});
-      tx.set(doc(collection(db,'auditoria')),{criadoEm:serverTimestamp(),autoclave:A.nome,matricula:ME.mat,acao:'TROCA_AGENTE',detalhe:'Agente anterior: '+(e.agId||'—')+' com '+fmtN(e.agUso||0)+' ciclos; novo agente: '+idn+' ('+(cap===4?'copo pequeno, 4':'copo grande, 15')+' ciclos; vence em '+dataHora(venc)+')'});
+      tx.set(doc(db,'estado',A.id),{agId:idn,agIni:t,agVence:venc,agUso:0,agTrocaPor:ME.mat,atualizadoEm:serverTimestamp()},{merge:true});
+      tx.set(doc(collection(db,'auditoria')),{criadoEm:serverTimestamp(),autoclave:A.nome,matricula:ME.mat,acao:'TROCA_AGENTE',detalhe:'Agente anterior: '+(e.agId||'—')+' com '+fmtN(e.agUso||0)+' ciclos; novo agente: '+idn+' (vence em '+dataHora(venc)+')'});
     });
     await loadEst();render();publicaAlerta();msg('Troca registrada. Novo agente vence em '+dataHora(venc)+'.','o');
   }catch(err){msg('Não foi possível registrar a troca: '+(err.code||err.message))}
@@ -895,20 +735,17 @@ async function trocarAgente(){
 // Resumo público (sem dados de pessoas) lido pelo script de e-mail
 async function publicaAlerta(){
   try{const e=EST.AUTO_4||{};if(!e.agVence)return;const uso=e.agUso||0,vd=civil(e.agVence),ant=naoUtil(vd)?2:1;
-    await setDoc(doc(db,'alertas','auto4'),{lote:e.agId||'',venceMs:e.agVence,venceTxt:dataHora(e.agVence),venceDia:vd,avisoDia:vd-ant,uso,cap:capAg(e),restantes:Math.max(0,capAg(e)-uso),avisoCiclos:avisoAg(capAg(e)),atualizadoEm:serverTimestamp()})}catch(err){}
+    await setDoc(doc(db,'alertas','auto4'),{lote:e.agId||'',venceMs:e.agVence,venceTxt:dataHora(e.agVence),venceDia:vd,avisoDia:vd-ant,uso,cap:AG.ciclos,restantes:Math.max(0,AG.ciclos-uso),avisoCiclos:AG.avisoCiclos,atualizadoEm:serverTimestamp()})}catch(err){}
 }
 setInterval(async()=>{if(ME&&!VIEW){try{await loadEst();painel();contaAb()}catch(e){}}},60000);
 
-let IMPCFG={},EMPRESAS=[],LASTOPME=null,CAT=[],EST={},A=AUTOS[0],itens=[],SETORES=[],CATP=[],PAR={},PAB=0,BKPFALTA='',ULT='',VIEW='',IND={per:'MES',de:'',ate:'',auto:'TODAS',rows:[],R:null,ini:0,fim:0},CADS=[],FS='TODOS',MOSTRA='ULT',FB='';
+let CAT=[],EST={},A=AUTOS[0],itens=[],SETORES=[],CATP=[],PAR={},PAB=0,BKPFALTA='',ULT='',VIEW='',IND={per:'MES',de:'',ate:'',auto:'TODAS',rows:[],R:null,ini:0,fim:0},CADS=[],FS='TODOS',FB='';
 
 // ===== Entrada do módulo (chamada pela base) =====
 export async function abrir(){
   VIEW='';itens=[];A=AUTOS[0];
   await sincCat();
   try{const st=await getDoc(doc(db,'config','setores'));SETORES=st.exists()?(st.data().lista||[]):[]}catch(e){}
-  try{const si=await getDoc(doc(db,'config','impressao'));IMPCFG=si.exists()?si.data():{}}catch(e){IMPCFG={}}
-  try{const se=await getDoc(doc(db,'config','empresas'));EMPRESAS=se.exists()?(se.data().lista||[]):[]}catch(e){}
-  LASTOPME=null;
   await loadEst();render();contaAb();
 }
 

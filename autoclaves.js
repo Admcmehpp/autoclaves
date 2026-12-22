@@ -47,6 +47,19 @@ const porPeca=c=>!!(c.pedeRef||c.pedeTam);
 // Planilha: "Nº", "Tamanho", "Nº e tamanho", "Nada" (e "Sim/Não" das versões anteriores) → código; null se não reconhecer
 function leIdent(t){const v=norm(t).replace(/[º°.]/g,'').replace(/\s+/g,' ').trim();if(!v||['nada','nao','-'].includes(v))return '';
   const num=v==='sim'||/^(n|no|num|numero)( |$)/.test(v),tam=/(^| )tam(anho)?( |$)/.test(v);return num&&tam?'AMBOS':num?'NUM':tam?'TAM':null}
+// Padroniza a escrita dos nomes: "PEÇA venturi" e "pEÇA venturi" viram "Peça Venturi".
+// Palavras de ligação ficam minúsculas (de, da, do, e, com...); siglas conhecidas ficam maiúsculas; palavras com número ficam como foram escritas.
+const SIGLAS=new Set(['CME','CC','UTI','UTIN','UTIP','UCI','PS','PA','RN','OPME','TQT','PCD','PVC','SNG','SNE','EV','ECG','EEG','USB','LED','CO2','O2','HD','RX','TC','RM','CPAP','BIPAP','VNI','VM','AMBU','PEEP','HPP','SUS','INOX','ORL','GO','CTI','SRPA','EPI','EPIS','DEA','CVC','PICC','PAM','TOT','LMA','VAP','UV','II','III','IV','VI','VII','VIII','IX','XI','XII']);
+const LIGA=new Set(['de','da','do','das','dos','e','com','para','em','a','o','as','os','na','no','nas','nos','por','sem','ao','aos','à','às','ou','p/','c/','s/']);
+function capPal(w,primeira){
+  if(!w)return w;
+  if(/\d/.test(w))return w;
+  const m=w.match(/^([^A-Za-zÀ-ÿ]*)([A-Za-zÀ-ÿ][\s\S]*?)([^A-Za-zÀ-ÿ]*)$/);if(!m)return w;
+  const [,ini,meio,fim]=m,lo=meio.toLocaleLowerCase('pt-BR'),up=meio.toLocaleUpperCase('pt-BR');
+  if(SIGLAS.has(up))return ini+up+fim;
+  if(!primeira&&!ini&&LIGA.has(lo))return ini+lo+fim;
+  return ini+lo.split('-').map(p=>p?p.charAt(0).toLocaleUpperCase('pt-BR')+p.slice(1):p).join('-')+fim}
+const padNome=t=>String(t||'').trim().replace(/\s+/g,' ').split(' ').map((w,i)=>capPal(w,i===0)).join(' ');
 // Tamanhos: separa por ponto e vírgula, linha ou vírgula (a vírgula entre dois números, como em 3,5, fica no tamanho)
 const tamLista=t=>[...new Set((Array.isArray(t)?t.join(';'):String(t||'')).split(/[;\n]|(?<!\d),|,(?!\d)/).map(x=>x.trim().replace(/\s+/g,' ')).filter(Boolean))].slice(0,40);
 const temFaixa=c=>Number.isInteger(c.numDe)&&Number.isInteger(c.numAte);
@@ -242,7 +255,7 @@ async function criaComNumero(d){
     tx.set(sr,{n});tx.set(cr,d)});
   bumpCat();return n}
 async function solicitaItem(){
-  const x=$('msgNovo'),nm=$('ni_n').value.trim().replace(/\s+/g,' '),st=$('ni_s').value.trim();
+  const x=$('msgNovo'),nm=padNome($('ni_n').value),st=$('ni_s').value.trim();
   if(nm.length<2)return x.textContent='Informe o nome do item.';
   if(!st)return x.textContent='Escolha o setor.';
   await sincCat();
@@ -294,7 +307,7 @@ function lista(){let n=0;$('lista').innerHTML=itens.length?'<tr><th>Item</th><th
   document.querySelectorAll('#lista .atm').forEach(i=>{i.onchange=()=>setTam(+i.dataset.k,i.value);if(i.tagName==='INPUT')i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();i.blur()}}});
   document.querySelectorAll('#lista .arf').forEach(i=>{i.onchange=()=>setRef(+i.dataset.k,i.value);i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();i.blur()}}});
   document.querySelectorAll('#lista .opac').forEach(i=>{i.onchange=()=>{const it=itens[+i.dataset.k];if(!it)return;it.opme.pac=iniciais(i.value);i.value=it.opme.pac;LASTOPME={...it.opme}};i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();i.blur()}}});
-  document.querySelectorAll('#lista .oemp,#lista .ocir').forEach(i=>{i.onchange=()=>{const it=itens[+i.dataset.k];if(!it)return;it.opme[i.classList.contains('oemp')?'emp':'cir']=i.value.trim().replace(/\s+/g,' ');LASTOPME={...it.opme}}});
+  document.querySelectorAll('#lista .oemp,#lista .ocir').forEach(i=>{i.onchange=()=>{const it=itens[+i.dataset.k];if(!it)return;it.opme[i.classList.contains('oemp')?'emp':'cir']=padNome(i.value);if(i.tagName==='INPUT')i.value=it.opme[i.classList.contains('oemp')?'emp':'cir'];LASTOPME={...it.opme}}});
   document.querySelectorAll('#lista .x').forEach(b=>b.onclick=()=>{itens.splice(+b.dataset.d,1);lista()})}
 function proxVazio(){const nx=[...document.querySelectorAll('#lista .arf,#lista .atm')].find(x=>!x.value);if(nx)nx.focus();else if($('scan'))$('scan').focus()}
 function setTam(k,v){const it=itens[k];if(!it)return;it.tam=String(v||'').trim().replace(/\s+/g,' ').slice(0,20);lista();proxVazio()}
@@ -563,7 +576,7 @@ function editar(cod){
   $('fcad').scrollIntoView({behavior:'smooth'});
 }
 async function addCat(){
-  const adm=ME.perfil!=='OPERADOR',x=$('msg2'),i=$('in').value.trim(),s=$('is').value.trim();let c=$('ic').value.trim();
+  const adm=ME.perfil!=='OPERADOR',x=$('msg2'),i=padNome($('in').value),s=$('is').value.trim();if(i)$('in').value=i;let c=$('ic').value.trim();
   if(!i)return x.textContent='Informe a descrição do item.';
   if(!s)return x.textContent='Escolha o setor.';
   if(c&&c.includes('/'))return x.textContent='O código não pode ter "/".';
@@ -644,7 +657,7 @@ async function lePlanilha(){
     if(ci.item<0)return x.textContent='Não encontrei a coluna "Descrição" na primeira linha. Use o modelo.';
     const erros=[],vistos=new Set();
     rows.slice(1).forEach((r,j)=>{
-      const g=k=>ci[k]<0?'':String(r[ci[k]]??'').trim(),lin=j+2,item=g('item').replace(/\s+/g,' '),setor=g('setor'),cod=g('cod').replace(/\s+/g,'');
+      const g=k=>ci[k]<0?'':String(r[ci[k]]??'').trim(),lin=j+2,item=padNome(g('item')),setor=padNome(g('setor')),cod=g('cod').replace(/\s+/g,'');
       if(!item&&!setor&&!cod)return;
       const e=[];if(!item)e.push('sem descrição');if(!setor)e.push('sem setor');
       const cic=[];g('cic').split(/[;\n]/).map(v=>v.trim()).filter(Boolean).forEach(v=>{const m=CICLOS4.find(c=>norm(c[1])===norm(v)||norm(CURTO[c[0]])===norm(v)||norm(c[0])===norm(v));if(m){if(!cic.includes(m[0]))cic.push(m[0])}else e.push('ciclo da AUTO 4 "'+v+'" não existe')});
@@ -864,11 +877,11 @@ async function salvaVerso(){
   catch(e){$('vbio').checked=!on;x.textContent='Erro: '+(e.code||e.message)}}
 function listaEmp(){const b=$('elist');if(b)b.innerHTML=EMPRESAS.length?EMPRESAS.map(x=>`<span class="tag" style="background:var(--in);color:var(--tx);margin:0 6px 6px 0">${esc(x)} <button type="button" data-e="${esc(x)}" aria-label="Remover ${esc(x)}" style="background:none;border:0;color:var(--er);cursor:pointer;font-size:18px">×</button></span>`).join(''):'<span class="mut">Nenhuma empresa cadastrada. Enquanto a lista estiver vazia, o técnico digita o nome da empresa.</span>'}
 async function gravaEmp(l,t){try{await setDoc(doc(db,'config','empresas'),{lista:l});EMPRESAS=l;listaEmp();$('msg7').textContent=t;try{await addDoc(collection(db,'auditoria'),{criadoEm:serverTimestamp(),matricula:ME.mat,acao:'EMPRESAS_OPME',detalhe:t})}catch(e){}}catch(e){$('msg7').textContent='Erro: '+(e.code||e.message)}}
-async function addEmp(){const n=$('en').value.trim().replace(/\s+/g,' ');if(!n)return $('msg7').textContent='Informe o nome da empresa.';
+async function addEmp(){const n=padNome($('en').value);if(!n)return $('msg7').textContent='Informe o nome da empresa.';
   if(EMPRESAS.some(y=>norm(y)===norm(n)))return $('msg7').textContent='Essa empresa já existe.';$('en').value='';await gravaEmp([...EMPRESAS,n].sort((a,b)=>a.localeCompare(b,'pt-BR')),'Empresa "'+n+'" adicionada.')}
 async function tiraEmp(n){if(!confirm('Remover a empresa "'+n+'" da lista?'))return;await gravaEmp(EMPRESAS.filter(y=>y!==n),'Empresa "'+n+'" removida.')}
 function listaSetores(){const b=$('slist');if(b)b.innerHTML=SETORES.length?SETORES.map(x=>`<span class="tag" style="background:var(--in);color:var(--tx);margin:0 6px 6px 0">${esc(x)} <button class="x" data-s="${esc(x)}" aria-label="Remover">×</button></span>`).join(''):'<span class="mut">Nenhum setor cadastrado. Enquanto a lista estiver vazia, o setor do item é digitado à mão.</span>'}
-async function addSetor(){const n=$('sn').value.trim(),x=$('msg5');if(!n)return x.textContent='Informe o nome do setor.';
+async function addSetor(){const n=padNome($('sn').value),x=$('msg5');if(!n)return x.textContent='Informe o nome do setor.';
   if(SETORES.some(y=>y.toLowerCase()===n.toLowerCase()))return x.textContent='Esse setor já existe.';
   const l=[...SETORES,n].sort((a,b)=>a.localeCompare(b,'pt-BR'));
   try{await setDoc(doc(db,'config','setores'),{lista:l});SETORES=l;$('sn').value='';listaSetores();x.textContent='Setor adicionado.'}catch(e){x.textContent='Erro: '+(e.code||e.message)}}

@@ -427,7 +427,7 @@ function folha(c,reimp){
    <div class="box" style="height:15mm">Carimbo + Assinatura Enfermeiro:</div>
    <div class="rod"><span>${esc(FORM)}</span><span>Reg.: ${esc(reg)}</span></div>
   </div><div class="lado"><div class="imp">${man?'LIMPEZA MANUAL<br>SEM FITA':'FITA PARAMÉTRICA<br>GRAMPEAR AQUI'}</div></div></div>`}
-function imprimir(c,reimp){let f=$('folha');if(!f){f=document.createElement('div');f.id='folha';document.body.appendChild(f)}f.innerHTML=folha(c,reimp);setTimeout(()=>window.print(),200)}
+function imprimir(c,reimp){let f=$('folha');if(!f){f=document.createElement('div');f.id='folha';document.body.appendChild(f)}f.innerHTML=folha(c,reimp);try{if(window.ajustaFolha)window.ajustaFolha(f)}catch(e){}setTimeout(()=>window.print(),200)}
 async function reimprimir(n,onde){
   n=String(n||'').trim();if(!/^\d+$/.test(n))return msg('Informe o número do lote para reimprimir.');
   const L=LOCAIS.find(x=>x.id===onde)||M,nm=L.id===MANUAL.id?'limpeza manual':L.nome;

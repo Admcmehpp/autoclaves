@@ -95,6 +95,8 @@ details summary{cursor:pointer;font-weight:700}
 #folha .fita{border:1px solid #000;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:bold}
 #folha .verso{break-before:page;page-break-before:always}
 #folha .wrap+.wrap{break-before:page;page-break-before:always}
+#folha.tst .wrap,#folha.tst .bd{position:relative}
+#folha.tst .wrap::before,#folha.tst .bd::before{content:'TESTE · NÃO ARQUIVAR';position:absolute;left:0;right:0;top:42%;text-align:center;font:900 64px/1 Arial,sans-serif;color:rgba(0,0,0,.13);transform:rotate(-28deg);pointer-events:none;z-index:5}
 #folha .etq{border:1px solid #000;height:120mm;margin-top:6mm;display:flex;align-items:center;justify-content:center;font-weight:bold;text-align:center}
 @media print{
  body{background:#fff!important;color:#000!important}
@@ -118,7 +120,7 @@ window.ajustaFolha=function(f){
   f.style.setProperty('--z',z);f.style.setProperty('--w',(198/z)+'mm');f.style.setProperty('--alt',(AL/z)+'mm');
   return z};
 </script>
-<script type="importmap">{"imports":{"./core.js":"./core.js?v=20261222n","./autoclaves.js":"./autoclaves.js?v=20261222n","./termo.js":"./termo.js?v=20261222n","./etiquetas.js":"./etiquetas.js?v=20261222n","./consulta.js":"./consulta.js?v=20261222n","./firebase-config.js":"./firebase-config.js?v=20261222n"}}</script>
+<script type="importmap">{"imports":{"./core.js":"./core.js?v=20261223a","./autoclaves.js":"./autoclaves.js?v=20261223a","./termo.js":"./termo.js?v=20261223a","./teste.js":"./teste.js?v=20261223a","./etiquetas.js":"./etiquetas.js?v=20261223a","./consulta.js":"./consulta.js?v=20261223a","./firebase-config.js":"./firebase-config.js?v=20261223a"}}</script>
 <div id="selo" class="selo" role="status" aria-live="polite" title="Situação da versão do sistema" hidden><span class="pt"></span><span class="tx">Verificando versão…</span></div>
 <div id="seloD" class="seloD" hidden></div>
 <script>
@@ -127,7 +129,7 @@ window.ajustaFolha=function(f){
   if(location.hash.indexOf('#e=')===0)return; // não aparece na página pública do QR Code
   var S=document.getElementById('selo'),D=document.getElementById('seloD');S.hidden=false;
   var im=document.querySelector('script[type=importmap]'),VER=((im&&im.textContent.match(/\?v=([\w-]+)/))||[])[1]||'?';
-  var ARQ=['index.html','core.js','autoclaves.js','termo.js','etiquetas.js','consulta.js','firebase-config.js'];
+  var ARQ=['index.html','core.js','autoclaves.js','termo.js','etiquetas.js','teste.js','consulta.js','firebase-config.js'];
   var base=location.href.replace(/[#?].*$/,'').replace(/[^\/]*$/,'');
   var falhaImport='';
   window.addEventListener('unhandledrejection',function(e){var m=String((e.reason&&e.reason.message)||e.reason||'');if(/module|import|Unexpected token|SyntaxError/i.test(m)){falhaImport=m;checa()}});

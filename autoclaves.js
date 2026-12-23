@@ -67,7 +67,7 @@ const temFaixa=c=>Number.isInteger(c.numDe)&&Number.isInteger(c.numAte);
 const faixaTxt=c=>temFaixa(c)?c.numDe+' a '+c.numAte:'';
 // Embalagens vêm da lista dos Ajustes do módulo Etiquetas (mesmos nomes e prazos de validade)
 const EMB_PADRAO=['Papel grau cirúrgico','SMS / TNT','Tecido de algodão','Contêiner rígido'];
-async function loadEmbs(){try{const g=await getDoc(doc(db,'etq_config','geral'));const l=g.exists()&&Array.isArray(g.data().emb)?g.data().emb.map(e=>String(e.nome||'').trim()).filter(Boolean):[];EMBS=l.length?l:EMB_PADRAO.slice()}catch(e){EMBS=EMB_PADRAO.slice()}}
+async function loadEmbs(){loadInteg();try{const g=await getDoc(doc(db,'etq_config','geral'));const l=g.exists()&&Array.isArray(g.data().emb)?g.data().emb.map(e=>String(e.nome||'').trim()).filter(Boolean):[];EMBS=l.length?l:EMB_PADRAO.slice()}catch(e){EMBS=EMB_PADRAO.slice()}}
 const embOpts=v=>`<option value="">— não padronizada (técnico escolhe) —</option>${[...EMBS,...(v&&!EMBS.includes(v)?[v]:[])].map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('')}`;
 const infoCad=c=>[c.emb?'Embalagem: '+c.emb:'',c.opme?'OPME':'',c.pedeRef?'pede nº da peça'+(temFaixa(c)?' ('+faixaTxt(c)+')':''):'',c.pedeTam?'pede tamanho'+(tamLista(c.tamanhos).length?' ('+tamLista(c.tamanhos).join('; ')+')':''):'',c.obs?'Obs.: '+c.obs:''].filter(Boolean).join(' · ');
 // Lê "0-20", "0 a 20" ou "0 até 20" → [0,20]
@@ -154,7 +154,7 @@ function render(){
    <div class="h" id="b2"><label for="lb">Lote do biológico</label><input id="lb"></div>
    <div><label for="imp">Carga com implantável?</label><select id="imp"><option>Não</option><option>Sim</option></select></div></div></div>
   <div class="card" id="semMat" style="display:none"><b>Ciclo sem material.</b> Não há itens, PCD nem biológico neste ciclo. Escolha o turno e salve.</div>
-  <div class="card" id="itensCard"><h2>Itens do ciclo</h2><div style="display:flex;gap:10px;align-items:flex-end"><div style="flex:1"><label for="scan">3 · Item (bipe a etiqueta ou digite código/nome e tecle Enter)</label><input id="scan" autocomplete="off" list="cat" placeholder="Nº do cadastro, código de barras/QR ou nome"></div><div><button type="button" class="btn sec lupa" id="lupa" title="Consultar todos os itens cadastrados" aria-label="Consultar todos os itens cadastrados">🔍+</button></div><div style="width:96px"><label for="sq">4 · Quantidade</label><input id="sq" type="number" min="1" max="999" value="1" inputmode="numeric" style="font-size:18px;font-weight:700;text-align:center"></div></div>
+  <div class="card" id="itensCard"><h2 style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">Itens do ciclo${INTEG.botao!==false?'<button type="button" class="btn sec mini" id="etqBtn" title="Emitir etiquetas sem sair do lançamento">🏷️ Etiquetas</button>':''}</h2><div id="etqPux"></div><div style="display:flex;gap:10px;align-items:flex-end"><div style="flex:1"><label for="scan">3 · Item (bipe a etiqueta ou digite código/nome e tecle Enter)</label><input id="scan" autocomplete="off" list="cat" placeholder="Nº do cadastro, código de barras/QR ou nome"></div><div><button type="button" class="btn sec lupa" id="lupa" title="Consultar todos os itens cadastrados" aria-label="Consultar todos os itens cadastrados">🔍+</button></div><div style="width:96px"><label for="sq">4 · Quantidade</label><input id="sq" type="number" min="1" max="999" value="1" inputmode="numeric" style="font-size:18px;font-weight:700;text-align:center"></div></div>
    <div id="busca" class="busca" style="display:none"></div>
    <div id="previa"></div><div id="ultimo"></div>
    <datalist id="cat">${[...CAT,...CATP].map(c=>`<option value="${esc(c.item)}">`).join('')}</datalist>
@@ -182,13 +182,13 @@ function render(){
   $('lupa').onclick=()=>abreBusca($('busca'),[...CAT,...CATP],c=>escolhe(c),c=>A.tipo==='PEROXIDO'&&!(c.ciclos||[]).includes($('tipo').value)&&c.status!=='PENDENTE'?'não liberado para este ciclo da AUTO 4':'');
   const vaiMat=()=>{if(!$('tipo').value)return;const ok=$('nomeOp').textContent&&!$('nomeOp').className;if(!ok)return $('mat').focus();proxCampo()};
   $('tipo').addEventListener('keydown',x=>{if(x.key==='Enter'){x.preventDefault();vaiMat()}});
-  $('tipo').onchange=()=>{atualiza();vaiMat()};$('exe').onchange=atualiza;atualiza();$('abreNovo').onclick=()=>abreNovo('');$('fechaNovo').onclick=()=>{$('novoItem').style.display='none'};$('enviaNovo').onclick=solicitaItem;$('sugest').onclick=ev=>{const b=ev.target.closest('button[data-cod]');if(b){const c=[...CAT,...CATP].find(y=>String(y.codigo)===b.dataset.cod);if(c)escolhe(c)}};
+  $('tipo').onchange=()=>{atualiza();vaiMat();puxaEtq()};$('exe').onchange=atualiza;atualiza();$('abreNovo').onclick=()=>abreNovo('');$('fechaNovo').onclick=()=>{$('novoItem').style.display='none'};$('enviaNovo').onclick=solicitaItem;$('sugest').onclick=ev=>{const b=ev.target.closest('button[data-cod]');if(b){const c=[...CAT,...CATP].find(y=>String(y.codigo)===b.dataset.cod);if(c)escolhe(c)}};
   $('salvar').onclick=salvar;$('reimp').onclick=reimprimir;if($('trocaPcd'))$('trocaPcd').onclick=trocarPcd;if($('trocaAg'))$('trocaAg').onclick=trocarAgente;$('abbtn').onclick=sinalizarAborto;if($('parIni'))$('parIni').onclick=iniciaParada;if($('parFim'))$('parFim').onclick=fimParada;
     if($('vbio'))$('vbio').onchange=salvaVerso;
     if($('lxs'))$('lxs').onclick=salvaLotes;
     if($('adde')){$('adde').onclick=addEmp;listaEmp();$('elist').onclick=ev=>{const b=ev.target.closest('button[data-e]');if(b)tiraEmp(b.dataset.e)}}
     if($('adds')){$('adds').onclick=addSetor;listaSetores();$('slist').onclick=ev=>{const b=ev.target.closest('button[data-s]');if(b)tiraSetor(b.dataset.s)}}
-  PEND=null;$('tipo').focus();
+  PEND=null;$('tipo').focus();{const b=$('etqBtn');if(b)b.onclick=abreEtq}puxaEtq();
 }
 function checaBio(){
   const ex=itens.filter(i=>i.bio),a=$('avisoBio');if(!a)return;
@@ -210,8 +210,8 @@ async function nome(){const m=$('mat').value.trim();if(!m)return;const s=await g
 function proxCampo(){if(!$('tipo').value)return $('tipo').focus();const ic=$('itensCard');if(ic&&ic.style.display!=='none')$('scan').focus();else $('salvar').focus()}
 // Item escolhido: o cursor vai para a quantidade; Enter na quantidade lança e volta para o próximo item
 let PEND=null;
-function escolhe(c){PEND=c;$('sugest').innerHTML='';const b=$('busca');if(b)b.style.display='none';$('scan').value='';
-  $('previa').innerHTML=`→ <b>${esc(c.item)}</b> · ${esc(c.setor||'sem setor')} · <b>digite a quantidade e tecle Enter</b>${infoCad(c)?'<br><span style="color:var(--wr);font-weight:600">'+esc(infoCad(c))+'</span>':''}`;
+function escolhe(c,tam){PEND=c;PTAM=tam||'';$('sugest').innerHTML='';const b=$('busca');if(b)b.style.display='none';$('scan').value='';
+  $('previa').innerHTML=`→ <b>${esc(c.item)}</b>${PTAM?' · <b>tamanho '+esc(PTAM)+'</b>':''} · ${esc(c.setor||'sem setor')} · <b>digite a quantidade e tecle Enter</b>${infoCad(c)?'<br><span style="color:var(--wr);font-weight:600">'+esc(infoCad(c))+'</span>':''}`;
   const q=$('sq');q.value=1;q.focus();q.select()}
 function achaItem(v){
   const pool=[...CAT,...CATP],n=norm(v),cand=[v],z=v.replace(/^0+(?=\d)/,'');if(z!==v)cand.push(z);
@@ -231,8 +231,8 @@ function poe(c,q){
   if(q>=30&&!confirm('Lançar '+q+' unidades de "'+c.item+'"?\n\nConfira se a quantidade está certa.'))return;
   const pend=c.status==='PENDENTE';
   if(porPeca(c)&&!pend){
-    for(let k=0;k<q;k++)itens.push({item:c.item,setor:c.setor||'',qtd:1,bio:c.bio===true,cad:!!c.codigo,pend:false,cod:String(c.codigo),ciclos:c.ciclos||null,lumen:c.lumen===true,pedeRef:!!c.pedeRef,pedeTam:!!c.pedeTam,tamanhos:tamLista(c.tamanhos),numDe:temFaixa(c)?c.numDe:null,numAte:temFaixa(c)?c.numAte:null,ref:'',tam:'',...(c.opme?{opme:opmeBase()}:{})});
-    ULT=c.item;$('sq').value=1;$('previa').textContent='';$('sugest').innerHTML='';$('novoItem').style.display='none';lista();
+    for(let k=0;k<q;k++)itens.push({item:c.item,setor:c.setor||'',qtd:1,bio:c.bio===true,cad:!!c.codigo,pend:false,cod:String(c.codigo),ciclos:c.ciclos||null,lumen:c.lumen===true,pedeRef:!!c.pedeRef,pedeTam:!!c.pedeTam,tamanhos:tamLista(c.tamanhos),numDe:temFaixa(c)?c.numDe:null,numAte:temFaixa(c)?c.numAte:null,ref:'',tam:PTAM&&tamLista(c.tamanhos).includes(PTAM)?PTAM:'',...(c.opme?{opme:opmeBase()}:{})});
+    PTAM='';ULT=c.item;$('sq').value=1;$('previa').textContent='';$('sugest').innerHTML='';$('novoItem').style.display='none';lista();
     $('ultimo').innerHTML=`✔ <b>${esc(c.item)}</b> · ${q} peça(s). <b>Informe ${c.pedeRef&&c.pedeTam?'o número e o tamanho':c.pedeRef?'o número':'o tamanho'} de cada peça</b> na lista abaixo${c.pedeRef&&temFaixa(c)?' (nº de '+faixaTxt(c)+')':''}.${c.obs?'<br>Obs.: '+esc(c.obs):''}`;
     const vz=[...document.querySelectorAll('#lista .arf,#lista .atm')].find(x=>!x.value);if(vz)vz.focus();return}
   let f=c.opme&&!pend?null:itens.find(i=>i.item===c.item&&!i.opme);if(f)f.qtd=(+f.qtd||0)+q;else{f={item:c.item,setor:c.setor||'',qtd:q,bio:c.bio===true,cad:!pend&&!!c.codigo,pend,cod:c.codigo,ciclos:c.ciclos||null,lumen:c.lumen===true,...(c.opme&&!pend?{opme:opmeBase()}:{})};itens.push(f)}
@@ -241,6 +241,7 @@ function poe(c,q){
   $('ultimo').innerHTML=`✔ <b>${esc(c.item)}</b> · lançado <span class="big">+${q}</span> · total deste item no ciclo: <span class="big">${f.qtd}</span>${c.obs?'<br>Obs.: '+esc(c.obs):''}`;
   $('scan').focus()}
 function addItem(v){if(!v)return;$('sugest').innerHTML='';$('previa').textContent='';
+  const ct=comTam(v);if(ct)return escolhe(ct.c,ct.tam);
   const r=achaItem(v);
   if(r.length===1)return escolhe(r[0]);
   if(r.length>1){$('sugest').innerHTML='<div style="font-size:13px;color:var(--mut);margin-bottom:4px">Vários itens encontrados. Toque no correto:</div>'+r.map(c=>`<button type="button" class="btn sec" data-cod="${esc(c.codigo)}" style="margin:0 6px 6px 0;padding:6px 10px;font-size:13px">${esc(c.codigo)} · ${esc(c.item)}${c.status==='PENDENTE'?' (aguardando aprovação)':''}</button>`).join('');return}
@@ -270,6 +271,43 @@ async function solicitaItem(){if(bloqTeste())return;
     poe(c);const dl=$('cat');if(dl)dl.innerHTML+=`<option value="${esc(nm)}">`;
     msg('Solicitação nº '+n+' enviada ao enfermeiro. O item já está neste ciclo; pode continuar.','o');
   }catch(e){x.textContent='Erro: '+(e.code||e.message)}}
+// ---------- Integração com as Etiquetas ----------
+// Botão "🏷️ Etiquetas" (emitir sem sair do lançamento) e itens etiquetados que entram sozinhos no lançamento do lote.
+// Liga/desliga em Etiquetas → Ajustes → Integração. 1 etiqueta = 1 unidade.
+let INTEG={botao:true,lanca:true},REMOV=new Set(),PTAM='';
+async function loadInteg(){try{const g=await getDoc(doc(db,'etq_config','geral'));INTEG={botao:true,lanca:true,...((g.exists()&&g.data().integra)||{})}}catch(e){}}
+// "ambu p" = item AMBU com tamanho P
+function comTam(v){const tk=String(v||'').trim().split(/\s+/),pool=[...CAT,...CATP];if(tk.length<2)return null;
+  for(let k=1;k<=Math.min(3,tk.length-1);k++){const nome=norm(tk.slice(0,tk.length-k).join(' ')),tz=norm(tk.slice(tk.length-k).join(' '));
+    const c=pool.filter(x=>x.pedeTam&&tamLista(x.tamanhos).length&&(norm(x.item)===nome||(nome.length>=3&&norm(x.item).includes(nome)))).map(x=>({c:x,t:tamLista(x.tamanhos).find(t=>norm(t)===tz)})).filter(x=>x.t);
+    if(c.length===1)return{c:c[0].c,tam:c[0].t};const ex=c.filter(x=>norm(x.c.item)===nome);if(ex.length===1)return{c:ex[0].c,tam:ex[0].t}}
+  return null}
+const jaPuxado=id=>REMOV.has(id)||itens.some(i=>(i.etqIds||[]).includes(id));
+async function abreEtq(){
+  const frag=document.createDocumentFragment();while(root.firstChild)frag.appendChild(root.firstChild);
+  const volta=()=>{root.innerHTML='';root.appendChild(frag);loadEst().then(()=>{try{painel()}catch(e){}puxaEtq()}).catch(()=>{})};
+  try{const E=await import('./etiquetas.js');await E.abrir({...{de:'auto',maq:A.id},voltar:volta})}
+  catch(e){volta();msg('Não foi possível abrir as etiquetas: '+(e.message||e))}}
+
+function addEtq(c,q,tam,id){const pend=c.status==='PENDENTE';
+  if(porPeca(c)&&!pend){for(let k=0;k<q;k++)itens.push({item:c.item,setor:c.setor||'',qtd:1,bio:c.bio===true,cad:!!c.codigo,pend:false,cod:String(c.codigo),ciclos:c.ciclos||null,lumen:c.lumen===true,pedeRef:!!c.pedeRef,pedeTam:!!c.pedeTam,tamanhos:tamLista(c.tamanhos),numDe:temFaixa(c)?c.numDe:null,numAte:temFaixa(c)?c.numAte:null,ref:'',tam:tam&&tamLista(c.tamanhos).includes(tam)?tam:'',etqIds:[id],...(c.opme?{opme:opmeBase()}:{})});return}
+  let f=c.opme&&!pend?null:itens.find(i=>i.item===c.item&&!i.opme);
+  if(f){f.qtd=(+f.qtd||0)+q;f.etqIds=[...(f.etqIds||[]),id]}else itens.push({item:c.item,setor:c.setor||'',qtd:q,bio:c.bio===true,cad:!pend&&!!c.codigo,pend,cod:c.codigo,ciclos:c.ciclos||null,lumen:c.lumen===true,etqIds:[id],...(c.opme&&!pend?{opme:opmeBase()}:{})})}
+let PUXANDO=false;
+async function puxaEtq(){
+  if(INTEG.lanca===false||VIEW||PUXANDO||!$('itensCard')||$('itensCard').style.display==='none'||!$('lote'))return;
+  const maq=A.id,lote=Math.floor(num0($('lote').value));if(!lote)return;PUXANDO=true;
+  try{const q=await getDocs(query(collection(db,cn('etq_emitidas')),where('lvM','==',maq),where('lvL','==',lote)));
+    if(A.id!==maq||VIEW||!$('itensCard'))return;
+    const novos=q.docs.map(d=>({id:d.id,...d.data()})).filter(r=>r.status!=='CANCELADA'&&r.tipo==='CME'&&!jaPuxado(r.id));if(!novos.length)return;
+    const ok=[],sem=[];
+    for(const r of novos){const c=[...CAT,...CATP].find(x=>String(x.codigo)===String(r.cod));if(!c){sem.push(r.item||r.id);continue}
+      const n=(r.codes||[r.id]).length;addEtq(c,n,r.tam||'',r.id);ok.push(n+'× '+(r.item||'')+(r.tam?' '+r.tam:''))}
+    lista();const b=$('etqPux');
+    if(b)b.innerHTML=(ok.length?`<div class="etqpux">🏷️ Entraram das etiquetas do lote ${lote}: <b>${esc(ok.join(' · '))}</b>. Revise e salve o ciclo.</div>`:'')+(sem.length?`<div class="etqpux er">Etiqueta de material que não está no cadastro: ${esc(sem.join(', '))}. Lance à mão.</div>`:'');
+  }catch(e){}finally{PUXANDO=false}}
+const num0=v=>{const x=parseFloat(String(v||'').replace(',','.'));return isNaN(x)?0:x};
+
 // ---------- Quantidade rápida e consulta de itens (lupa) ----------
 // Enter na quantidade lança o item escolhido. Se chegar um código bipado no campo de quantidade (o leitor digita muito rápido),
 // não usa como quantidade: avisa para informar a quantidade do item anterior primeiro.
@@ -302,14 +340,14 @@ function opmeCel(i,k){
 function lista(){let n=0;$('lista').innerHTML=itens.length?'<tr><th>Item</th><th>Setor</th><th>Qtd / nº da peça</th><th></th></tr>'+itens.map((i,k)=>{n+=+i.qtd||0;
   const tamCel=i.pedeTam?((i.tamanhos||[]).length?`<select class="atm" data-k="${k}" style="width:130px;min-height:36px"><option value="">tamanho…</option>${i.tamanhos.map(t=>`<option ${t===i.tam?'selected':''}>${esc(t)}</option>`).join('')}</select>`:`<input class="atm" data-k="${k}" value="${esc(i.tam)}" placeholder="tamanho" maxlength="20" autocomplete="off" style="width:110px;min-height:36px">`):'';
   const cel=porPeca(i)?(i.pedeRef?`<input class="arf" data-k="${k}" value="${esc(i.ref)}" placeholder="nº da peça" maxlength="30" autocomplete="off" style="width:130px;min-height:36px"> `:'')+tamCel+' '+(i.pedeRef?faixaLin(i):''):`<input type="number" min="1" value="${i.qtd}" data-k="${k}" class="q">`;
-  return `<tr class="${i.item===ULT?'ult':''}"><td>${esc(i.item)}${i.opme?' <span class="tag" style="background:#5b2a86;color:#fff">OPME</span>':''}${i.pend?' <span class="tag" style="background:#8a5a00">aguardando aprovação do cadastro</span>':''}${i.bio?' <span class="tag">exige biológico</span>':''}${i.lumen&&A.tipo!=='VAPOR'?' <span class="tag">com lúmen</span>':''}${opmeCel(i,k)}</td><td>${esc(i.setor)}</td><td>${cel}</td><td><button class="x" data-d="${k}" aria-label="Remover">×</button></td></tr>`}).join(''):'';
+  return `<tr class="${i.item===ULT?'ult':''}"><td>${esc(i.item)}${i.opme?' <span class="tag" style="background:#5b2a86;color:#fff">OPME</span>':''}${i.etqIds?' <span class="tag" style="background:#e0a000;color:#1d1200">🏷️ etiqueta</span>':''}${i.pend?' <span class="tag" style="background:#8a5a00">aguardando aprovação do cadastro</span>':''}${i.bio?' <span class="tag">exige biológico</span>':''}${i.lumen&&A.tipo!=='VAPOR'?' <span class="tag">com lúmen</span>':''}${opmeCel(i,k)}</td><td>${esc(i.setor)}</td><td>${cel}</td><td><button class="x" data-d="${k}" aria-label="Remover">×</button></td></tr>`}).join(''):'';
   $('tot').textContent='Total de itens: '+n;checaBio();
   document.querySelectorAll('.q').forEach(i=>i.onchange=()=>{const v=Math.floor(+i.value);if(!(v>=1))itens[+i.dataset.k].qtd=1;else itens[+i.dataset.k].qtd=Math.min(v,999);if(v>=30&&!confirm('Confirma '+v+' unidades de "'+itens[+i.dataset.k].item+'"?'))itens[+i.dataset.k].qtd=1;ULT=itens[+i.dataset.k].item;lista();$('ultimo').innerHTML='Quantidade de <b>'+esc(itens[+i.dataset.k].item)+'</b> corrigida para <span class="big">'+itens[+i.dataset.k].qtd+'</span>'});
   document.querySelectorAll('#lista .atm').forEach(i=>{i.onchange=()=>setTam(+i.dataset.k,i.value);if(i.tagName==='INPUT')i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();i.blur()}}});
   document.querySelectorAll('#lista .arf').forEach(i=>{i.onchange=()=>setRef(+i.dataset.k,i.value);i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();i.blur()}}});
   document.querySelectorAll('#lista .opac').forEach(i=>{i.onchange=()=>{const it=itens[+i.dataset.k];if(!it)return;it.opme.pac=iniciais(i.value);i.value=it.opme.pac;LASTOPME={...it.opme}};i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();i.blur()}}});
   document.querySelectorAll('#lista .oemp,#lista .ocir').forEach(i=>{i.onchange=()=>{const it=itens[+i.dataset.k];if(!it)return;it.opme[i.classList.contains('oemp')?'emp':'cir']=padNome(i.value);if(i.tagName==='INPUT')i.value=it.opme[i.classList.contains('oemp')?'emp':'cir'];LASTOPME={...it.opme}}});
-  document.querySelectorAll('#lista .x').forEach(b=>b.onclick=()=>{itens.splice(+b.dataset.d,1);lista()})}
+  document.querySelectorAll('#lista .x').forEach(b=>b.onclick=()=>{const t=itens[+b.dataset.d];if(t&&t.etqIds&&!itens.some((o,j)=>j!==+b.dataset.d&&o.etqIds&&o.etqIds.some(x=>t.etqIds.includes(x))))t.etqIds.forEach(x=>REMOV.add(x));itens.splice(+b.dataset.d,1);lista()})}
 function proxVazio(){const nx=[...document.querySelectorAll('#lista .arf,#lista .atm')].find(x=>!x.value);if(nx)nx.focus();else if($('scan'))$('scan').focus()}
 function setTam(k,v){const it=itens[k];if(!it)return;it.tam=String(v||'').trim().replace(/\s+/g,' ').slice(0,20);lista();proxVazio()}
 function setRef(k,v){
@@ -999,7 +1037,7 @@ async function publicaAlerta(){
   try{const e=EST.AUTO_4||{};if(!e.agVence)return;const uso=e.agUso||0,vd=civil(e.agVence),ant=naoUtil(vd)?2:1;
     await setDoc(doc(db,cn('alertas'),'auto4'),{lote:e.agId||'',venceMs:e.agVence,venceTxt:dataHora(e.agVence),venceDia:vd,avisoDia:vd-ant,uso,cap:capAg(e),restantes:Math.max(0,capAg(e)-uso),avisoCiclos:avisoAg(capAg(e)),atualizadoEm:serverTimestamp()})}catch(err){}
 }
-setInterval(async()=>{if(ME&&!VIEW){try{await loadEst();painel();contaAb()}catch(e){}}},60000);
+setInterval(async()=>{if(ME&&!VIEW){try{await loadEst();painel();contaAb();puxaEtq()}catch(e){}}},60000);
 
 let EMBS=[],IMPCFG={},EMPRESAS=[],LASTOPME=null,CAT=[],EST={},A=AUTOS[0],itens=[],SETORES=[],CATP=[],PAR={},PAB=0,BKPFALTA='',ULT='',VIEW='',IND={per:'MES',de:'',ate:'',auto:'TODAS',rows:[],R:null,ini:0,fim:0},CADS=[],FS='TODOS',MOSTRA='ULT',FB='';
 

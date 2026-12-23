@@ -62,7 +62,9 @@ function css(){
 .etq-big{font-size:20px!important;font-weight:800!important;text-align:center}
 .etq-ok{margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--okb);color:var(--ok);font-weight:700}
 .etq-wr{margin:0 0 12px;padding:10px 12px;border-radius:10px;background:var(--wrb);color:var(--wr);font-weight:600;border-left:5px solid #e0a000}
-.etq-zb{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:14px;align-items:start}.etq-zbd{background:#eef1f5;border-radius:10px;padding:10px}.etq-zbd svg{display:block;max-width:100%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.15)}@media(max-width:760px){.etq-zb{grid-template-columns:1fr}}
+.etq-st{display:flex;gap:4px;align-items:stretch}.etq-st input{flex:1;min-width:0;text-align:center}.etq-st button{min-width:40px;padding:0 8px;border:1px solid var(--bd);border-radius:8px;background:var(--card);color:var(--tx);font-weight:800;font-size:16px;cursor:pointer}.etq-st button:hover{border-color:var(--ac)}.etq-un{align-self:center;font-size:13px;color:var(--mut);min-width:22px}
+.etq-pad{margin:10px 0;padding:10px;border:1px solid var(--bd);border-radius:12px;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center}.etq-padt{width:100%;font-weight:700;font-size:14px}.etq-padg{display:grid;grid-template-columns:repeat(3,46px);grid-template-rows:repeat(3,40px);gap:4px}.etq-padg button{border:1px solid var(--bd);border-radius:8px;background:var(--card);color:var(--tx);font-size:18px;cursor:pointer}.etq-padg button:hover{border-color:var(--ac);background:var(--in)}.etq-padg .z0{font-size:13px;font-weight:800}.etq-padv{font-weight:700;color:var(--ac);font-size:14px;flex:1;min-width:180px}
+.etq-zb{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:14px;align-items:start}.etq-zbd{background:#eef1f5;border-radius:10px;padding:10px;position:sticky;top:10px;z-index:2}.etq-zbd svg{display:block;max-width:100%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.15)}@media(max-width:760px){.etq-zb{grid-template-columns:1fr}}
 .etq-vbox{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--bg2,#f1f4f8);font-size:14px}
 .etq-cond{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;margin-top:8px}.etq-cond div{padding:6px 8px;border-radius:8px;font-size:13px;border:1px solid var(--bd)}.etq-cond b{display:block}.etq-cond .ok{background:var(--okb);color:var(--ok)}.etq-cond .er{background:#fde7e6;color:#b3261e;border-color:#b3261e}
 .etq-actab{width:100%;border-collapse:collapse}.etq-actab td{padding:4px 6px;border-bottom:1px solid var(--bd)}.etq-actab td:first-child{color:var(--mut);width:45%}
@@ -683,10 +685,12 @@ function vAjustes(){
       <div><label for="a_ind">Faixa do indicador (rosa) — lado</label><select id="a_ind">${[['','Sem faixa'],['esq','Esquerda'],['dir','Direita'],['cima','Em cima'],['baixo','Embaixo']].map(([v,t])=>`<option value="${v}" ${(c.ind||'')===v?'selected':''}>${t}</option>`).join('')}</select></div>
       <div><label for="a_indmm">Faixa do indicador — largura</label><input id="a_indmm" inputmode="decimal" value="${f(c.indMm)}"><div class="etq-note">Meça da borda da etiqueta até o fim do rosa e do texto ISO.</div></div>
       <div><label for="a_mx">Margem nas laterais</label><input id="a_mx" inputmode="decimal" value="${f(c.mgX)}"></div><div><label for="a_my">Margem em cima e embaixo</label><input id="a_my" inputmode="decimal" value="${f(c.mgY)}"></div>
-      <div><label for="a_fk">Tamanho das letras</label><select id="a_fk">${[70,75,80,85,90,95,100,105,110,115,120,125,130,140].map(n=>`<option value="${n}" ${(+(c.fonte)||100)===n?'selected':''}>${n}%${n===100?' (padrão)':''}</option>`).join('')}</select></div><div><label for="a_fd">Tamanho do destaque (nome do material e validade)</label><select id="a_fd">${[70,75,80,85,90,95,100,105,110,115,120,125,130,140].map(n=>`<option value="${n}" ${(+(c.fonteD)||100)===n?'selected':''}>${n}%${n===100?' (padrão)':''}</option>`).join('')}</select></div>
-      <div><label for="a_ox">Mover tudo para a direita</label><input id="a_ox" inputmode="decimal" value="${f(c.offX)}"></div><div><label for="a_oy">Mover tudo para baixo</label><input id="a_oy" inputmode="decimal" value="${f(c.offY)}"></div></div>
+      <div><label for="a_fk">Tamanho das letras (%)</label><input id="a_fk" inputmode="numeric" value="${+(c.fonte)||100}"></div><div><label for="a_fd">Tamanho do destaque (%) — nome e validade</label><input id="a_fd" inputmode="numeric" value="${+(c.fonteD)||100}"></div>
+      <div><label for="a_ox">Mover: direita (+) / esquerda (−)</label><input id="a_ox" inputmode="decimal" value="${f(c.offX)}"></div><div><label for="a_oy">Mover: baixo (+) / cima (−)</label><input id="a_oy" inputmode="decimal" value="${f(c.offY)}"></div></div>
      <p class="etq-note">Letras: confira no desenho se nada ficou encavalado. Se uma palavra não couber, o sistema aperta só aquela linha.</p>
-     <p class="etq-note">"Mover": use quando a impressão sair deslocada. Número negativo move para o outro lado (ex.: -1,5).</p>
+     <div class="etq-pad" data-ox="a_ox" data-oy="a_oy"><div class="etq-padt">Mover a impressão (cada clique = 0,5 mm)</div>
+      <div class="etq-padg"><span></span><button type="button" data-d="u" aria-label="Mover para cima">▲</button><span></span><button type="button" data-d="l" aria-label="Mover para a esquerda">◀</button><button type="button" data-d="0" class="z0" title="Voltar ao centro (zerar)">0</button><button type="button" data-d="r" aria-label="Mover para a direita">▶</button><span></span><button type="button" data-d="d" aria-label="Mover para baixo">▼</button><span></span></div>
+      <div class="etq-padv" id="z_c_padv"></div></div>
      <button type="button" class="btn sec mini" id="z_tcme">Imprimir teste de alinhamento (preparo)</button></div></div>
 
     <h3 style="margin-top:18px">2 · Etiqueta da desinfecção e da termo</h3>
@@ -700,9 +704,12 @@ function vAjustes(){
       <div><label for="a_dg">Espaço entre as etiquetas</label><input id="a_dg" inputmode="decimal" value="${f(d.gapX)}"></div>
       <div><label for="a_dp">Largura total do papel (rolo)</label><input id="a_dp" inputmode="decimal" value="${f(d.pw)}" placeholder="automática"><div class="etq-note">A largura do papel de fundo, de uma borda à outra.</div></div>
       <div><label for="a_di">Onde começa a 1ª etiqueta</label><input id="a_di" inputmode="decimal" value="${f(d.ini)}" placeholder="centralizar"><div class="etq-note">Distância da borda esquerda do papel. Vazio = centraliza.</div></div>
-      <div><label for="a_dfk">Tamanho das letras</label><select id="a_dfk">${[70,75,80,85,90,95,100,105,110,115,120,125,130,140].map(n=>`<option value="${n}" ${(+(d.fonte)||100)===n?'selected':''}>${n}%${n===100?' (padrão)':''}</option>`).join('')}</select></div><div><label for="a_dfd">Tamanho do destaque (validade)</label><select id="a_dfd">${[70,75,80,85,90,95,100,105,110,115,120,125,130,140].map(n=>`<option value="${n}" ${(+(d.fonteD)||100)===n?'selected':''}>${n}%${n===100?' (padrão)':''}</option>`).join('')}</select></div>
-      <div><label for="a_dox">Mover o texto para a direita</label><input id="a_dox" inputmode="decimal" value="${f(d.offX)}" placeholder="igual ao preparo"></div><div><label for="a_doy">Mover o texto para baixo</label><input id="a_doy" inputmode="decimal" value="${f(d.offY)}" placeholder="igual ao preparo"></div></div>
+      <div><label for="a_dfk">Tamanho das letras (%)</label><input id="a_dfk" inputmode="numeric" value="${+(d.fonte)||100}"></div><div><label for="a_dfd">Tamanho do destaque (%) — validade</label><input id="a_dfd" inputmode="numeric" value="${+(d.fonteD)||100}"></div>
+      <div><label for="a_dox">Mover: direita (+) / esquerda (−)</label><input id="a_dox" inputmode="decimal" value="${f(d.offX)}" placeholder="igual ao preparo"></div><div><label for="a_doy">Mover: baixo (+) / cima (−)</label><input id="a_doy" inputmode="decimal" value="${f(d.offY)}" placeholder="igual ao preparo"></div></div>
      <label class="etq-chk"><input type="checkbox" id="a_df" ${d.fill!==false?'checked':''}> Sempre preencher a fileira com etiquetas iguais (1 emissão = 3 etiquetas iguais lado a lado)</label>
+     <div class="etq-pad" data-ox="a_dox" data-oy="a_doy"><div class="etq-padt">Mover a impressão (cada clique = 0,5 mm)</div>
+      <div class="etq-padg"><span></span><button type="button" data-d="u" aria-label="Mover para cima">▲</button><span></span><button type="button" data-d="l" aria-label="Mover para a esquerda">◀</button><button type="button" data-d="0" class="z0" title="Voltar ao centro (zerar)">0</button><button type="button" data-d="r" aria-label="Mover para a direita">▶</button><span></span><button type="button" data-d="d" aria-label="Mover para baixo">▼</button><span></span></div>
+      <div class="etq-padv" id="z_d_padv"></div></div>
      <button type="button" class="btn sec mini" id="z_tdes">Imprimir teste de alinhamento (desinfecção)</button></div></div>
 
     <details style="margin-top:14px"><summary><b>Como configurar a Zebra (fazer uma vez em cada computador)</b></summary><ol class="etq-note" style="line-height:1.6">
@@ -725,8 +732,28 @@ function vAjustes(){
   $('z_mdes').onclick=()=>poe({a_dlp:'33 × 20',a_dw:33,a_dh:20,a_dmx:1,a_dmy:1,a_dc:3,a_dg:2,a_dp:106,a_di:'',a_dox:0,a_doy:0,a_df:true,a_dfk:100,a_dfd:100});
   $('z_tcme').onclick=async()=>{try{await libs()}catch(e){}const sz=tam('cme',cfgTela());imprime([moldura(lblCal(sz,'PREPARO'),sz)],sz)};
   $('z_tdes').onclick=async()=>{try{await libs()}catch(e){}const sz=tam('des',cfgTela());imprime(Array.from({length:sz.cols},(_,i)=>moldura(lblCal(sz,'COL. '+(i+1)),sz)),sz)};
-  desenhaZ();
+  passos();desenhaZ();
   $('a_salvar').onclick=salvaAjustes;$('a_uso').onclick=uso}
+// Botões − / + ao lado de cada número e setas para mover (o valor aparece na hora e o desenho acompanha)
+const PASSO={a_lw:[.5,10,150],a_lh:[.5,10,150],a_indmm:[.5,0,40],a_mx:[.5,0,20],a_my:[.5,0,20],a_ox:[.5,-20,20],a_oy:[.5,-20,20],a_fk:[5,50,160,'%'],a_fd:[5,50,160,'%'],
+  a_dw:[.5,10,150],a_dh:[.5,10,150],a_dmx:[.5,0,20],a_dmy:[.5,0,20],a_dg:[.5,0,30],a_dp:[1,20,300],a_di:[.5,0,100],a_dox:[.5,-20,20],a_doy:[.5,-20,20],a_dfk:[5,50,160,'%'],a_dfd:[5,50,160,'%']};
+const fmv=x=>String(Math.round(x*100)/100).replace('.',',');
+function passo(id,d){const e=$(id);if(!e)return;const[st,mn,mx]=PASSO[id];let v=num(e.value);if(isNaN(v))v=num(e.placeholder);if(isNaN(v))v=id.match(/fk|fd/)?100:0;
+  v=Math.max(mn,Math.min(mx,Math.round((v+d*st)/st)*st));e.value=fmv(v);e.dispatchEvent(new Event('input',{bubbles:true}))}
+function passos(){
+  Object.keys(PASSO).forEach(id=>{const e=$(id);if(!e||e.dataset.st)return;e.dataset.st='1';const[st,mn,mx,un]=PASSO[id];
+    const w=document.createElement('div');w.className='etq-st';e.parentNode.insertBefore(w,e);
+    const b=(t,d,al)=>{const x=document.createElement('button');x.type='button';x.textContent=t;x.setAttribute('aria-label',al);x.onclick=()=>passo(id,d);return x};
+    const fonte=un==='%';w.appendChild(b(fonte?'A−':'−',-1,'Diminuir'));w.appendChild(e);w.appendChild(b(fonte?'A+':'+',1,'Aumentar'));
+    const u=document.createElement('span');u.className='etq-un';u.textContent=un||'mm';w.appendChild(u);
+    e.addEventListener('change',()=>{const v=num(e.value);if(e.value.trim()!==''&&!isNaN(v)&&(v<mn||v>mx)){e.value=fmv(Math.max(mn,Math.min(mx,v)));
+      say(mn===0&&v<0?'A margem não pode ser negativa. Para levar a impressão para a esquerda ou para cima, use as setas de "Mover a impressão".':'Valor ajustado para o limite: entre '+fmv(mn)+' e '+fmv(mx)+'.','e');e.dispatchEvent(new Event('input',{bubbles:true}))}})});
+  document.querySelectorAll('.etq-pad').forEach(p=>{const ox=p.dataset.ox,oy=p.dataset.oy,vv=p.querySelector('.etq-padv');
+    const mostra=()=>{const x=num($(ox).value)||0,y=num($(oy).value)||0;vv.textContent=(x?fmv(Math.abs(x))+' mm para a '+(x>0?'direita':'esquerda'):'sem mover na horizontal')+' · '+(y?fmv(Math.abs(y))+' mm para '+(y>0?'baixo':'cima'):'sem mover na vertical')};
+    p.querySelectorAll('button[data-d]').forEach(b=>b.onclick=()=>{const d=b.dataset.d;
+      if(d==='0'){$(ox).value='0';$(oy).value='0';$(ox).dispatchEvent(new Event('input',{bubbles:true}))}
+      else if(d==='l'||d==='r')passo(ox,d==='r'?1:-1);else passo(oy,d==='d'?1:-1);mostra()});
+    [ox,oy].forEach(i=>$(i).addEventListener('input',mostra));mostra()})}
 // Configuração como está na tela (antes de salvar), para o desenho e para o teste
 function cfgTela(){const g=i=>($(i)?$(i).value.trim():''),n=v=>v===''?'':num(v);
   return{...CFG,tinta:g('a_tinta')||CFG.tinta,
@@ -759,7 +786,9 @@ function lblCal(sz,nome){FK=1;FD=1;const a=area(sz),W=sz.W,H=sz.H,e=Math.min(.35
   if(a.h>12)o+=T(a.x0+.6,a.y0+a.h-.8,'Moldura na borda = alinhado',fs*.7,700,a.w-1.2);
   return o}
 async function salvaAjustes(){if(bloqTeste())return;
-  const g=i=>$(i).value.trim(),nn=(i,min,max,opt)=>{const v=g(i);if(v===''&&opt)return'';const x=num(v);if(isNaN(x)||x<min||x>max)throw new Error('Confira o campo "'+(document.querySelector(`label[for="${i}"]`)||{}).textContent+'"');return x};
+  const g=i=>$(i).value.trim(),nn=(i,min,max,opt)=>{const v=g(i);if(v===''&&opt)return'';const x=num(v);const nome=(document.querySelector(`label[for="${i}"]`)||{}).textContent;if(isNaN(x))throw new Error('Confira o campo "'+nome+'": use só números.');
+  if(x<min)throw new Error(min===0&&x<0?'O campo "'+nome+'" não pode ser negativo. Para levar a impressão para a esquerda ou para cima, use as setas de "Mover a impressão".':'O campo "'+nome+'" precisa ser no mínimo '+String(min).replace('.',',')+'.');
+  if(x>max)throw new Error('O campo "'+nome+'" pode ser no máximo '+String(max).replace('.',',')+'.');return x};
   try{
     const emb=lines(g('a_emb')).map(l=>{const[a,b]=l.split(/[;|]/);const dd=Math.round(num(b));if(!a||!a.trim()||isNaN(dd)||dd<0||dd>3650)throw new Error('Embalagem inválida: "'+l+'". Use: nome ; dias');return{nome:a.trim().slice(0,40),dias:dd}});
     if(!emb.length)throw new Error('Mantenha ao menos uma embalagem.');

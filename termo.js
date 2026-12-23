@@ -130,7 +130,7 @@ function render(){
   </div></div>
   <div class="card" id="t_man" style="display:none;border-left:5px solid #e0a000;background:var(--wrb)"><b>Limpeza e desinfecção manual.</b> O material <b>não</b> foi lavado na termodesinfectora. O lote segue a numeração própria da limpeza manual (não usa o lote da máquina).</div>
   <div class="card" id="t_eng" style="display:none"><b>Ciclo da Engenharia clínica.</b> Sem itens. Fica registrado qual programa foi feito, separado da produção da CME (não entra nos números de produção).</div>
-  <div class="card" id="t_ic"><h2>Itens do ciclo</h2><div style="display:flex;gap:10px;align-items:flex-end"><div style="flex:1"><label for="t_scan">3 · Item (bipe a etiqueta ou digite código/nome e tecle Enter)</label><input id="t_scan" autocomplete="off" list="t_cat" placeholder="Nº do cadastro, código de barras/QR ou nome"></div><div><button type="button" class="btn sec lupa" id="t_lupa" title="Consultar todos os itens cadastrados" aria-label="Consultar todos os itens cadastrados">🔍+</button></div><div style="width:96px"><label for="t_sq">4 · Quantidade</label><input id="t_sq" type="number" min="1" max="999" value="1" inputmode="numeric" style="font-size:18px;font-weight:700;text-align:center"></div></div>
+  <div class="card" id="t_ic"><h2 style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">Itens do ciclo${INTEG.botao!==false?'<button type="button" class="btn sec mini" id="etqBtn" title="Emitir etiquetas sem sair do lançamento">🏷️ Etiquetas</button>':''}</h2><div id="etqPux"></div><div style="display:flex;gap:10px;align-items:flex-end"><div style="flex:1"><label for="t_scan">3 · Item (bipe a etiqueta ou digite código/nome e tecle Enter)</label><input id="t_scan" autocomplete="off" list="t_cat" placeholder="Nº do cadastro, código de barras/QR ou nome"></div><div><button type="button" class="btn sec lupa" id="t_lupa" title="Consultar todos os itens cadastrados" aria-label="Consultar todos os itens cadastrados">🔍+</button></div><div style="width:96px"><label for="t_sq">4 · Quantidade</label><input id="t_sq" type="number" min="1" max="999" value="1" inputmode="numeric" style="font-size:18px;font-weight:700;text-align:center"></div></div>
    <div id="t_busca" class="busca" style="display:none"></div>
    <div id="previa"></div><div id="ultimo"></div>
    <datalist id="t_cat">${[...CAT,...CATP].map(c=>`<option value="${esc(c.item)}">`).join('')}</datalist>
@@ -157,7 +157,7 @@ function render(){
   avisoN2();bindTabs();lista();
   $('t_mat').addEventListener('keydown',x=>{if(x.key==='Enter'){x.preventDefault();nomeOp()}});$('t_mat').addEventListener('change',nomeOp);
   const vaiMat=()=>{if(!$('t_prog').value)return;const ok=$('nomeOp').textContent&&!$('nomeOp').className;if(!ok)return $('t_mat').focus();proxCampo()};
-  $('t_exe').onchange=atualiza;$('t_prog').onchange=()=>{atualiza();vaiMat()};atualiza();
+  $('t_exe').onchange=atualiza;$('t_prog').onchange=()=>{atualiza();vaiMat();puxaEtq()};atualiza();
   $('t_prog').addEventListener('keydown',x=>{if(x.key==='Enter'){x.preventDefault();vaiMat()}});
   $('t_scan').addEventListener('keydown',x=>{if(x.key==='Enter'){x.preventDefault();addItem($('t_scan').value.trim());$('t_scan').value=''}});
   $('t_scan').addEventListener('input',()=>{PEND=null;previa()});$('t_sq').addEventListener('input',previa);
@@ -169,7 +169,7 @@ function render(){
   $('t_reimp').onclick=()=>reimprimir($('t_rl').value,$('t_rm').value);
   if($('t_ps'))$('t_ps').onclick=salvaProgs;
   if($('t_lxs'))$('t_lxs').onclick=salvaLotes;
-  PEND=null;$('t_prog').focus()}
+  PEND=null;$('t_prog').focus();{const b=$('etqBtn');if(b)b.onclick=abreEtq}puxaEtq()}
 function progOpts(eng){return '<option value="">Escolha o programa…</option>'+(eng?[...PROGS,PROG_TESTE]:[...PROGS,PROG_MANUAL]).map(p=>`<option>${esc(p)}</option>`).join('')}
 const modoManual=()=>!!$('t_prog')&&$('t_prog').value===PROG_MANUAL;
 function atualiza(){
@@ -190,10 +190,46 @@ async function nomeOp(){
 function proxCampo(){if(!$('t_prog').value)return $('t_prog').focus();if($('t_ic').style.display!=='none')$('t_scan').focus();else $('t_salvar').focus()}
 // Item escolhido: o cursor vai para a quantidade; Enter na quantidade lança e volta para o próximo item
 let PEND=null;
-function escolhe(c){const prog=$('t_prog').value;if(c.status!=='PENDENTE'&&!(c.programas||[]).includes(prog)&&!cVai(c,prog)){PEND=null;return naoLib(c,prog)}
+function escolhe(c,tam){const prog=$('t_prog').value;PTAM=tam||'';if(c.status!=='PENDENTE'&&!(c.programas||[]).includes(prog)&&!cVai(c,prog)){PEND=null;return naoLib(c,prog)}
   PEND=c;$('t_sug').innerHTML='';const b=$('t_busca');if(b)b.style.display='none';$('t_scan').value='';
-  $('previa').innerHTML=`→ <b>${esc(c.item)}</b> · ${esc(setsOf(c).join(', ')||'sem setor')} · <b>digite a quantidade e tecle Enter</b>${cVai(c,prog)?'<br><b style="color:#8a5a00">Proibido em "'+esc(prog)+'": vai para a LIMPEZA E DESINFECÇÃO MANUAL (folha separada).</b>':''}${infoCad(c)?'<br><span style="color:var(--wr);font-weight:600">'+esc(infoCad(c))+'</span>':''}`;
+  $('previa').innerHTML=`→ <b>${esc(c.item)}</b>${PTAM?' · <b>tamanho '+esc(PTAM)+'</b>':''} · ${esc(setsOf(c).join(', ')||'sem setor')} · <b>digite a quantidade e tecle Enter</b>${cVai(c,prog)?'<br><b style="color:#8a5a00">Proibido em "'+esc(prog)+'": vai para a LIMPEZA E DESINFECÇÃO MANUAL (folha separada).</b>':''}${infoCad(c)?'<br><span style="color:var(--wr);font-weight:600">'+esc(infoCad(c))+'</span>':''}`;
   const q=$('t_sq');q.value=1;q.focus();q.select()}
+// ---------- Integração com as Etiquetas ----------
+// Botão "🏷️ Etiquetas" (emitir sem sair do lançamento) e itens etiquetados que entram sozinhos no lançamento do lote.
+// Liga/desliga em Etiquetas → Ajustes → Integração. 1 etiqueta = 1 unidade.
+let INTEG={botao:true,lanca:true},REMOV=new Set(),PTAM='';
+async function loadInteg(){try{const g=await getDoc(doc(db,'etq_config','geral'));INTEG={botao:true,lanca:true,...((g.exists()&&g.data().integra)||{})}}catch(e){}}
+// "ambu p" = item AMBU com tamanho P
+function comTam(v){const tk=String(v||'').trim().split(/\s+/),pool=[...CAT,...CATP];if(tk.length<2)return null;
+  for(let k=1;k<=Math.min(3,tk.length-1);k++){const nome=norm(tk.slice(0,tk.length-k).join(' ')),tz=norm(tk.slice(tk.length-k).join(' '));
+    const c=pool.filter(x=>x.pedeTam&&tamLista(x.tamanhos).length&&(norm(x.item)===nome||(nome.length>=3&&norm(x.item).includes(nome)))).map(x=>({c:x,t:tamLista(x.tamanhos).find(t=>norm(t)===tz)})).filter(x=>x.t);
+    if(c.length===1)return{c:c[0].c,tam:c[0].t};const ex=c.filter(x=>norm(x.c.item)===nome);if(ex.length===1)return{c:ex[0].c,tam:ex[0].t}}
+  return null}
+const jaPuxado=id=>REMOV.has(id)||itens.some(i=>(i.etqIds||[]).includes(id));
+async function abreEtq(){
+  const frag=document.createDocumentFragment();while(root.firstChild)frag.appendChild(root.firstChild);
+  const volta=()=>{root.innerHTML='';root.appendChild(frag);loadEst().then(()=>{try{void 0}catch(e){}puxaEtq()}).catch(()=>{})};
+  try{const E=await import('./etiquetas.js');await E.abrir({...{de:'termo',maq:M.id,prog:$('t_prog')?$('t_prog').value:'',man:modoManual()},voltar:volta})}
+  catch(e){volta();msg('Não foi possível abrir as etiquetas: '+(e.message||e))}}
+
+function addEtq(c,q,tam,id){const pend=c.status==='PENDENTE';
+  if(porPeca(c)&&!pend){for(let k=0;k<q;k++)itens.push({item:c.item,setor:setsOf(c).length>1?'':(c.setor||''),setores:setsOf(c),qtd:1,pend:false,cod:String(c.codigo),progs:c.programas||[],pedeRef:!!c.pedeRef,pedeTam:!!c.pedeTam,tamanhos:tamLista(c.tamanhos),numDe:temFaixa(c)?c.numDe:null,numAte:temFaixa(c)?c.numAte:null,ref:'',tam:tam&&tamLista(c.tamanhos).includes(tam)?tam:'',etqIds:[id]});return}
+  let f=itens.find(i=>i.item===c.item);if(f){f.qtd=(+f.qtd||0)+q;f.etqIds=[...(f.etqIds||[]),id]}
+  else itens.push({item:c.item,setor:c.setor||'',setores:pend?[]:setsOf(c),div:{},qtd:q,pend,cod:String(c.codigo||''),progs:c.programas||[],etqIds:[id]})}
+let PUXANDO=false;setInterval(()=>{try{if(ME&&!VIEW&&$('t_ic'))puxaEtq()}catch(e){}},60000);
+async function puxaEtq(){
+  if(INTEG.lanca===false||VIEW||PUXANDO||!$('t_ic')||$('t_ic').style.display==='none'||!$('t_lote')||!$('t_prog').value)return;
+  const man=modoManual(),maq=man?MANUAL.id:M.id,lote=Math.floor(+$('t_lote').value||0);if(!lote)return;PUXANDO=true;
+  try{const q=await getDocs(query(collection(db,cn('etq_emitidas')),where('lvM','==',maq),where('lvL','==',lote)));
+    if((modoManual()?MANUAL.id:M.id)!==maq||VIEW||!$('t_ic'))return;
+    const novos=q.docs.map(d=>({id:d.id,...d.data()})).filter(r=>r.status!=='CANCELADA'&&(r.tipo==='TER'||r.tipo==='DES')&&!jaPuxado(r.id));if(!novos.length)return;
+    const ok=[],sem=[];
+    for(const r of novos){const c=[...CAT,...CATP].find(x=>String(x.codigo)===String(r.cod));if(!c){sem.push(r.item||r.id);continue}
+      const n=(r.codes||[r.id]).length;addEtq(c,n,r.tam||'',r.id);ok.push(n+'× '+(r.item||'')+(r.tam?' '+r.tam:''))}
+    lista();const b=$('etqPux');
+    if(b)b.innerHTML=(ok.length?`<div class="etqpux">🏷️ Entraram das etiquetas do ${man?'lote manual':'lote'} ${lote}: <b>${esc(ok.join(' · '))}</b>. Revise o setor e salve o ciclo.</div>`:'')+(sem.length?`<div class="etqpux er">Etiqueta de material que não está no cadastro da Termo: ${esc(sem.join(', '))}. Lance à mão.</div>`:'');
+  }catch(e){}finally{PUXANDO=false}}
+
 // ---------- Itens ----------
 function achaItem(v){
   const pool=[...CAT,...CATP],n=norm(v),cand=[v],z=v.replace(/^0+(?=\d)/,'');if(z!==v)cand.push(z);
@@ -220,8 +256,8 @@ function poe(c,q){
   q=q||qtdSq();
   if(q>=30&&!confirm('Lançar '+q+' unidades de "'+c.item+'"?\n\nConfira se a quantidade está certa.'))return;
   if(porPeca(c)&&!pend){
-    for(let k=0;k<q;k++)itens.push({item:c.item,setor:setsOf(c).length>1?'':(c.setor||''),setores:setsOf(c),qtd:1,pend:false,cod:String(c.codigo),progs:c.programas||[],pedeRef:!!c.pedeRef,pedeTam:!!c.pedeTam,tamanhos:tamLista(c.tamanhos),numDe:temFaixa(c)?c.numDe:null,numAte:temFaixa(c)?c.numAte:null,ref:'',tam:''});
-    ULT=c.item;$('t_sq').value=1;$('previa').textContent='';$('t_sug').innerHTML='';$('t_novo').style.display='none';lista();
+    for(let k=0;k<q;k++)itens.push({item:c.item,setor:setsOf(c).length>1?'':(c.setor||''),setores:setsOf(c),qtd:1,pend:false,cod:String(c.codigo),progs:c.programas||[],pedeRef:!!c.pedeRef,pedeTam:!!c.pedeTam,tamanhos:tamLista(c.tamanhos),numDe:temFaixa(c)?c.numDe:null,numAte:temFaixa(c)?c.numAte:null,ref:'',tam:PTAM&&tamLista(c.tamanhos).includes(PTAM)?PTAM:''});
+    PTAM='';ULT=c.item;$('t_sq').value=1;$('previa').textContent='';$('t_sug').innerHTML='';$('t_novo').style.display='none';lista();
     $('ultimo').innerHTML=`✔ <b>${esc(c.item)}</b> · ${q} peça(s). <b>Informe ${c.pedeRef&&c.pedeTam?'o número e o tamanho':c.pedeRef?'o número':'o tamanho'} de cada peça</b> na lista abaixo${c.pedeRef&&temFaixa(c)?' (nº de '+faixaTxt(c)+')':''}.${c.obs?'<br>Obs.: '+esc(c.obs):''}`;
     const vz=[...document.querySelectorAll('#t_lista .trf,#t_lista .ttm')].find(x=>!x.value);if(vz)vz.focus();return}
   let f=itens.find(i=>i.item===c.item);if(f)f.qtd=(+f.qtd||0)+q;else{f={item:c.item,setor:c.setor||'',setores:pend?[]:setsOf(c),div:{},qtd:q,pend,cod:String(c.codigo||''),progs:c.programas||[]};itens.push(f)}
@@ -230,6 +266,7 @@ function poe(c,q){
   $('t_scan').focus()}
 function addItem(v){
   if(!v)return;$('t_sug').innerHTML='';$('previa').textContent='';
+  const ct=comTam(v);if(ct)return escolhe(ct.c,ct.tam);
   const r=achaItem(v);if(r.length===1)return escolhe(r[0]);
   if(r.length>1){$('t_sug').innerHTML='<div style="font-size:13px;color:var(--mut);margin-bottom:4px">Vários itens encontrados. Toque no correto:</div>'+r.map(c=>`<button type="button" class="btn sec" data-cod="${esc(c.codigo)}" style="margin:0 6px 6px 0;padding:6px 10px;font-size:13px">${esc(c.codigo)} · ${esc(c.item)}${c.status==='PENDENTE'?' (aguardando aprovação)':''}</button>`).join('');return}
   abreNovo(v)}
@@ -302,7 +339,7 @@ function lista(){
   t.querySelectorAll('.trf').forEach(i=>{i.onchange=()=>setRef(+i.dataset.k,i.value);i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();i.blur()}}});
   t.querySelectorAll('.tse').forEach(i=>i.onchange=()=>{const it=itens[+i.dataset.k];if(it)it.setor=i.value});
   t.querySelectorAll('.tq').forEach(i=>i.addEventListener('change',()=>{const it=itens[+i.dataset.k];if(it)it.div={}}));
-  t.querySelectorAll('.tx').forEach(b=>b.onclick=()=>{itens.splice(+b.dataset.d,1);fechaDiv();lista()})}
+  t.querySelectorAll('.tx').forEach(b=>b.onclick=()=>{const x=itens[+b.dataset.d];if(x&&x.etqIds&&!itens.some((o,j)=>j!==+b.dataset.d&&o.etqIds&&o.etqIds.some(y=>x.etqIds.includes(y))))x.etqIds.forEach(y=>REMOV.add(y));itens.splice(+b.dataset.d,1);fechaDiv();lista()})}
 function proxVazio(){const nx=[...document.querySelectorAll('#t_lista .trf,#t_lista .ttm')].find(x=>!x.value);if(nx)nx.focus();else if($('t_scan'))$('t_scan').focus()}
 function setTam(k,v){const it=itens[k];if(!it)return;it.tam=String(v||'').trim().replace(/\s+/g,' ').slice(0,20);lista();proxVazio()}
 function setRef(k,v){
@@ -779,7 +816,7 @@ async function baixarExcel(){
 
 // ===== Entrada do módulo (chamada pela base) =====
 export async function abrir(){
-  VIEW='';itens=[];ULT='';M=MAQS[0];
+  VIEW='';itens=[];ULT='';M=MAQS[0];REMOV=new Set();await loadInteg();
   await loadCfg();
   try{await sincCat()}catch(e){CAT=[];CATP=[]}
   await loadEst();await contaPend();

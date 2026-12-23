@@ -13,14 +13,16 @@ import {TST,cn,bloqTeste,faixaTeste,ligaTeste} from './teste.js';
 const C={get emit(){return cn('etq_emitidas')},get cont(){return cn('etq_contador')},cfg:'etq_config',get acido(){return cn('etq_acido')}};
 const AUTOS=[{id:'AUTO_1',nome:'AUTO 1',met:'Vapor'},{id:'AUTO_2',nome:'AUTO 2',met:'Vapor'},{id:'AUTO_3',nome:'AUTO 3',met:'Vapor'},{id:'AUTO_4',nome:'AUTO 4',met:'Peróxido de hidrogênio'}];
 const TERMOS=[{id:'TERMO_01',nome:'Termo 01'},{id:'TERMO_02',nome:'Termo 02'},{id:'MANUAL',nome:'Limpeza manual'}];
-const TAMS=['100 × 60','100 × 50','100 × 40','80 × 50','70 × 30','60 × 40','50 × 30','50 × 25','40 × 25','33 × 22'];
+const TAMS=['100 × 60','100 × 50','100 × 40','80 × 50','70 × 30','60 × 40','50 × 30','50 × 25','40 × 25','33 × 22','33 × 20'];
 const LIMITE_GRAV=20000; // gravações por dia no plano gratuito (Spark)
 // Valores iniciais: são exemplos. O enfermeiro ajusta em "Ajustes" conforme o protocolo da instituição.
 const DEF={
   head:'CME · MATERIAL ESTERILIZADO',qr:true,autoImp:true,useVal:true,url:'',
   emb:[{nome:'Papel grau cirúrgico',dias:30},{nome:'SMS / TNT',dias:30},{nome:'Tecido de algodão',dias:7},{nome:'Contêiner rígido',dias:30}],
-  cme:{lw:100,lh:60,mgX:3,mgY:1,offX:0,offY:0},
-  des:{lw:'',lh:'',mgX:'',mgY:'',offX:'',offY:'',cols:1,gapX:0,pw:'',fill:true,
+  // ind = lado da faixa do indicador químico (rosa) que NÃO pode receber impressão: esq, dir, cima, baixo ou '' (sem faixa); indMm = largura da faixa
+  cme:{lw:100,lh:60,mgX:3,mgY:1,offX:0,offY:0,ind:'esq',indMm:7},
+  tinta:'forte', // preto da impressão: normal, forte ou extra (engrossa só as letras; QR e código de barras ficam exatos)
+  des:{lw:'',lh:'',mgX:'',mgY:'',offX:'',offY:'',cols:1,gapX:0,pw:'',ini:'',fill:true,
     mets:['Química — ácido peracético','Química — hipoclorito de sódio','Química — álcool 70%'],dias:7},
   ter:{mets:['Termodesinfectora — ciclo instrumental','Termodesinfectora — ciclo assistência ventilatória','Termodesinfectora — ciclo utensílios'],dias:30},
   // Validade de cada método de desinfecção/termodesinfecção: n + unidade (h = horas, d = dias, m = meses). Método sem prazo usa os dias padrão.
@@ -60,6 +62,7 @@ function css(){
 .etq-big{font-size:20px!important;font-weight:800!important;text-align:center}
 .etq-ok{margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--okb);color:var(--ok);font-weight:700}
 .etq-wr{margin:0 0 12px;padding:10px 12px;border-radius:10px;background:var(--wrb);color:var(--wr);font-weight:600;border-left:5px solid #e0a000}
+.etq-zb{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:14px;align-items:start}.etq-zbd{background:#eef1f5;border-radius:10px;padding:10px}.etq-zbd svg{display:block;max-width:100%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.15)}@media(max-width:760px){.etq-zb{grid-template-columns:1fr}}
 .etq-vbox{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--bg2,#f1f4f8);font-size:14px}
 .etq-cond{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;margin-top:8px}.etq-cond div{padding:6px 8px;border-radius:8px;font-size:13px;border:1px solid var(--bd)}.etq-cond b{display:block}.etq-cond .ok{background:var(--okb);color:var(--ok)}.etq-cond .er{background:#fde7e6;color:#b3261e;border-color:#b3261e}
 .etq-actab{width:100%;border-collapse:collapse}.etq-actab td{padding:4px 6px;border-bottom:1px solid var(--bd)}.etq-actab td:first-child{color:var(--mut);width:45%}
@@ -130,13 +133,19 @@ async function nomeDe(m){m=String(m||'').trim();if(!m)return'';if(ME&&m===ME.mat
   try{const s=await getDoc(doc(db,'colaboradores',m));NOMES[m]=s.exists()&&s.data().ativo!==false?(s.data().nome||''):''}catch(e){NOMES[m]=''}return NOMES[m]}
 
 // ---------- Tamanho da etiqueta ----------
-function tam(k){
-  const c=CFG.cme,d=CFG.des,u=(v,b)=>{const x=num(v);return isNaN(x)?b:x};
-  const W=u(c.lw,100),H=u(c.lh,60),base={W,H,mgX:u(c.mgX,3),mgY:u(c.mgY,1),offX:u(c.offX,0),offY:u(c.offY,0),cols:1,gapX:0,pw:0,fill:false};
-  if(k!=='des')return base;
+function tam(k,cf){
+  cf=cf||CFG;const c=cf.cme,d=cf.des,u=(v,b)=>{const x=num(v);return isNaN(x)?b:x};
+  const W=u(c.lw,100),H=u(c.lh,60),base={W,H,mgX:u(c.mgX,3),mgY:u(c.mgY,1),offX:u(c.offX,0),offY:u(c.offY,0),cols:1,gapX:0,pw:0,ini:NaN,fill:false,ind:'',indMm:0};
+  if(k!=='des')return{...base,ind:['esq','dir','cima','baixo'].includes(c.ind)?c.ind:'',indMm:Math.max(0,u(c.indMm,0))};
   const dW=u(d.lw,NaN),dH=u(d.lh,NaN),own=!isNaN(dW)&&!isNaN(dH);
   return{W:own?dW:W,H:own?dH:H,mgX:u(d.mgX,base.mgX),mgY:u(d.mgY,base.mgY),offX:u(d.offX,base.offX),offY:u(d.offY,base.offY),
-    cols:Math.max(1,Math.min(3,Math.round(u(d.cols,1)))),gapX:u(d.gapX,0),pw:u(d.pw,0),fill:d.fill!==false}}
+    cols:Math.max(1,Math.min(3,Math.round(u(d.cols,1)))),gapX:u(d.gapX,0),pw:u(d.pw,0),ini:u(d.ini,NaN),fill:d.fill!==false,ind:'',indMm:0}}
+// Área onde pode imprimir: tira as margens e a faixa do indicador
+function area(sz){let x0=sz.mgX,y0=sz.mgY,w=sz.W-2*sz.mgX,h=sz.H-2*sz.mgY;const m=sz.indMm||0;
+  if(m>0){if(sz.ind==='esq'){x0+=m;w-=m}else if(sz.ind==='dir')w-=m;else if(sz.ind==='cima'){y0+=m;h-=m}else if(sz.ind==='baixo')h-=m}
+  return{x0,y0,w:Math.max(5,w),h:Math.max(5,h)}}
+// Preto da impressão: engrossa o contorno das letras (não mexe no QR nem no código de barras)
+const TINTA={normal:0,forte:.07,extra:.13};
 
 // ---------- Desenho da etiqueta (SVG em milímetros: nítido na impressora térmica) ----------
 const SANS='Arial,Helvetica,sans-serif',MONO='Consolas,"Courier New",monospace';
@@ -162,13 +171,16 @@ function barSvg(v,x,y,w,h){
   const bw=parseFloat(el.getAttribute('width'))||200,bh=parseFloat(el.getAttribute('height'))||60;
   return `<svg x="${f2(x)}" y="${f2(y)}" width="${f2(w)}" height="${f2(h)}" viewBox="0 0 ${bw} ${bh}" preserveAspectRatio="none" shape-rendering="crispEdges">${el.innerHTML}</svg>`}
 function moldura(inner,sz,prev){
-  return `<svg xmlns="http://www.w3.org/2000/svg" ${prev?'width="100%"':`width="${sz.W}mm" height="${sz.H}mm"`} viewBox="0 0 ${sz.W} ${sz.H}"><rect width="${sz.W}" height="${sz.H}" fill="#fff"/><g transform="translate(${f2(sz.offX)} ${f2(sz.offY)})" fill="#000">${inner}</g></svg>`}
+  const tk=TINTA[CFG.tinta]??TINTA.forte,m=sz.indMm||0;
+  let ind='';if(prev&&m>0&&sz.ind){const r={esq:[0,0,m,sz.H],dir:[sz.W-m,0,m,sz.H],cima:[0,0,sz.W,m],baixo:[0,sz.H-m,sz.W,m]}[sz.ind];
+    if(r)ind=`<rect x="${f2(r[0])}" y="${f2(r[1])}" width="${f2(r[2])}" height="${f2(r[3])}" fill="#f7b6c8"/><text x="${f2(r[0]+r[2]/2)}" y="${f2(r[1]+r[3]/2)}" font-size="${f2(Math.min(2.6,Math.max(r[2],r[3])/12))}" font-family="${SANS}" fill="#a3324f" text-anchor="middle" dominant-baseline="middle"${r[2]<r[3]?` transform="rotate(-90 ${f2(r[0]+r[2]/2)} ${f2(r[1]+r[3]/2)})"`:''}>indicador: não imprime</text>`}
+  return `<svg xmlns="http://www.w3.org/2000/svg" ${prev?'width="100%"':`width="${sz.W}mm" height="${sz.H}mm"`} viewBox="0 0 ${sz.W} ${sz.H}">${tk?`<style>text{stroke:#000;stroke-width:${tk}px;stroke-linejoin:round;paint-order:stroke}</style>`:''}<rect width="${sz.W}" height="${sz.H}" fill="#fff"/>${ind}<g transform="translate(${f2(sz.offX)} ${f2(sz.offY)})" fill="#000">${inner}</g></svg>`}
 // Linhas "rótulo: valor" que se ajustam ao espaço que sobrar
 function linhas(rows,x,y,w,yMax,s,mx){
   let o='';if(!rows.length)return o;const rh=Math.min((mx||4.7)*s,(yMax-y)/rows.length),fv=rh*0.74,fl=rh*0.56,lw=Math.min(w*0.34,19*s);
   rows.forEach((r,i)=>{const yy=y+rh*(i+0.82),big=r[2];o+=T(x,yy,r[0],fl,400,lw-1);o+=T(x+lw,yy,r[1],big?fv*1.12:fv,big?800:700,w-lw)});return o}
 function lblCME(r,sz){
-  const x0=sz.mgX,y0=sz.mgY,w=sz.W-2*sz.mgX,h=sz.H-2*sz.mgY,s=Math.min(w/94,h/58);let o='';
+  const{x0,y0,w,h}=area(sz),s=Math.min(w/94,h/58);let o='';
   const hy=y0+3.9*s;o+=T(x0,hy,TST()?'TESTE · NÃO USAR':CFG.head,3.3*s,700,w*0.6);o+=T(x0+w,hy,r.code||'PRÉVIA',3.3*s,700,w*0.38,'end',MONO);
   o+=`<rect x="${f2(x0)}" y="${f2(hy+1.1*s)}" width="${f2(w)}" height="${f2(.5*s)}"/>`;
   const top=hy+2.4*s,qs=CFG.qr?Math.min(h*0.5,w*0.3):0,tw=w-(qs?qs+2*s:0);
@@ -183,7 +195,8 @@ function lblCME(r,sz){
   if(r.cod){o+=barSvg(r.cod,x0,by,Math.min(tw*0.62,48*s),bh);o+=T(x0,by+bh+2.4*s,'Item nº '+r.cod+(r.setor?' · '+r.setor:''),2.3*s,400,tw)}
   return o}
 function lblDES(r,sz){
-  const x0=sz.mgX,y0=sz.mgY,w=sz.W-2*sz.mgX,h=sz.H-2*sz.mgY,s=Math.min(w/74,h/44),ter=r.tipo==='TER';let o='';
+  const{x0,y0,w,h}=area(sz);if(h<=26||w<=40)return lblDESmini(r,sz);
+  const s=Math.min(w/74,h/44),ter=r.tipo==='TER';let o='';
   const hy=y0+3.9*s,pn=ter?'TERMODESINFECÇÃO':'DESINFECÇÃO';
   o+=T(x0+w,hy,pn,3.3*s,800,w*0.62,'end');o+=T(x0,hy,TST()?'TESTE · NÃO USAR':(CFG.head.split('·')[0]||'CME').trim(),3.3*s,700,w*0.34);
   o+=`<rect x="${f2(x0)}" y="${f2(hy+1.1*s)}" width="${f2(w)}" height="${f2(.5*s)}"/>`;
@@ -197,8 +210,29 @@ function lblDES(r,sz){
   o+=linhas(rows,x0,y,w,cy-3.4*s,s,6.2);
   o+=T(x0+w,cy,r.code||'PRÉVIA',2.8*s,700,w*0.6,'end',MONO);
   return o}
+// Etiqueta pequena da desinfecção/termo (ex.: 33 × 20 mm): divisão das linhas em mm sobre 18 mm de altura útil
+// Cabeçalho 2,3 (+ linha 0,16) · Data 2,7 · Validade 4,3 · Método 2,6 · Responsável (e Lote, na Termo) 5,3
+const metCurto=m=>String(m||'').replace(/^(Química|Termodesinfectora)\s*[—-]\s*/i,'').replace(/^ciclo\s+/i,'').replace(/^./,c=>c.toUpperCase());
+const fDc=ms=>{const t=fDT(ms);return t.slice(0,6)+t.slice(8,10)+t.slice(10)}; // 23/12/26 12:09
+function lblDESmini(r,sz){
+  const{x0,y0,w,h}=area(sz),k=h/18,ter=r.tipo==='TER',ac=r.acido;let o='',y=y0;
+  const L=(alt)=>{const a=y;y+=alt*k;return a};
+  // cabeçalho
+  let a=L(2.3);o+=T(x0,a+1.85*k,TST()?'TESTE':(ter?'TERMO':'DESINF.'),2.05*k,800,w*0.42);o+=T(x0+w,a+1.85*k,r.code||'PRÉVIA',1.75*k,700,w*0.56,'end',MONO);
+  o+=`<rect x="${f2(x0)}" y="${f2(y+0.08*k)}" width="${f2(w)}" height="${f2(Math.max(.16,.2*k))}"/>`;y+=0.3*k;
+  // data
+  a=L(2.7);o+=T(x0,a+2.15*k,(ter?'Termo ':'Desinf. ')+fDc(r.est),2.2*k,700,w);
+  // validade (grande)
+  a=L(4.3);const vt=r.val?(r.valH?fDc(r.val):fD(r.val)):'—';o+=T(x0,a+3.05*k,'VAL.',1.75*k,800,w*0.2);o+=T(x0+w*0.21,a+3.45*k,vt,3.6*k,900,w*0.79);
+  // método
+  a=L(2.6);o+=T(x0,a+2.05*k,ac?'Ác. peracético · L.'+(ac.lote||'—'):metCurto(r.met)||'—',2.15*k,700,w);
+  // responsável (+ lote da termo ou dados da diluição do ácido)
+  a=L(5.3);o+=T(x0,a+2.15*k,'Resp. '+(r.resp||'—'),2.15*k,700,w);
+  const l2=ter?'Lote '+(r.auto?r.auto+' · ':'')+(r.lote||'—'):ac?'Dil. '+fDc(ac.diluicao)+' · Sol. '+fD(ac.validade).slice(0,5):'';
+  if(l2)o+=T(x0,a+4.75*k,l2,2.15*k,ter?800:700,w);
+  return o}
 function lblFixa(c,sz){
-  const x0=sz.mgX,y0=sz.mgY,w=sz.W-2*sz.mgX,h=sz.H-2*sz.mgY,s=Math.min(w/94,h/58);let o='';
+  const{x0,y0,w,h}=area(sz),s=Math.min(w/94,h/58);let o='';
   const hy=y0+3.9*s;o+=T(x0,hy,'CME · ETIQUETA FIXA DO MATERIAL',3.1*s,700,w);
   o+=`<rect x="${f2(x0)}" y="${f2(hy+1.1*s)}" width="${f2(w)}" height="${f2(.5*s)}"/>`;
   const nfs=5.6*s,nl=quebra(c.item,nfs,w,2);let y=hy+2.6*s+nfs*0.95;
@@ -209,11 +243,11 @@ function lblFixa(c,sz){
 
 // ---------- Impressão (janela própria, no tamanho exato da etiqueta) ----------
 function imprime(svgs,sz){
-  if(!svgs.length)return;const cols=sz.cols||1,pw=sz.pw||(cols*sz.W+(cols-1)*(sz.gapX||0)),pg=[];
+  if(!svgs.length)return;const cols=sz.cols||1,tot=cols*sz.W+(cols-1)*(sz.gapX||0),pw=sz.pw||tot,ini=isNaN(sz.ini)?Math.max(0,(pw-tot)/2):sz.ini,pg=[];
   for(let i=0;i<svgs.length;i+=cols)pg.push(svgs.slice(i,i+cols));
   const html=`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Etiquetas</title><style>@page{size:${pw}mm ${sz.H}mm;margin:0}html,body{margin:0;padding:0;background:#fff}
 .pg{position:relative;width:${pw}mm;height:${sz.H}mm;overflow:hidden;break-after:page;page-break-after:always}.pg:last-child{break-after:auto;page-break-after:auto}.pg svg{position:absolute;top:0}</style></head><body>${
-    pg.map(p=>`<div class="pg">${p.map((s,i)=>s.replace('<svg ',`<svg style="left:${f2(i*(sz.W+(sz.gapX||0)))}mm" `)).join('')}</div>`).join('')}</body></html>`;
+    pg.map(p=>`<div class="pg">${p.map((s,i)=>s.replace('<svg ',`<svg style="left:${f2(ini+i*(sz.W+(sz.gapX||0)))}mm" `)).join('')}</div>`).join('')}</body></html>`;
   const f=document.createElement('iframe');f.setAttribute('aria-hidden','true');f.style.cssText='position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0';
   f.onload=()=>{setTimeout(()=>{try{f.contentWindow.focus();f.contentWindow.print()}catch(e){say('Não foi possível abrir a impressão: '+e.message)}setTimeout(()=>f.remove(),60000)},250)};
   f.srcdoc=html;document.body.appendChild(f)}
@@ -622,11 +656,7 @@ function vAjustes(){
     <label class="etq-chk"><input type="checkbox" id="a_qr" ${CFG.qr?'checked':''}> Mostrar QR Code de consulta</label>
     <p class="etq-note" style="margin:4px 0">A data do processo e a validade sempre saem na etiqueta. A validade é calculada pela embalagem (lista abaixo).</p>
     <div class="g"><div><label for="a_head">Cabeçalho</label><input id="a_head" maxlength="40" value="${esc(CFG.head)}"></div>
-     <div><label for="a_lp">Tamanhos comuns</label>${pre('a_lp',c.lw,c.lh)}</div>
-     <div><label for="a_lw">Largura (mm)</label><input id="a_lw" inputmode="decimal" value="${f(c.lw)}"></div><div><label for="a_lh">Altura (mm)</label><input id="a_lh" inputmode="decimal" value="${f(c.lh)}"></div>
-     <div><label for="a_mx">Margem nas laterais (mm)</label><input id="a_mx" inputmode="decimal" value="${f(c.mgX)}"></div><div><label for="a_my">Margem em cima e embaixo (mm)</label><input id="a_my" inputmode="decimal" value="${f(c.mgY)}"></div>
-     <div><label for="a_ox">Mover para a direita (mm)</label><input id="a_ox" inputmode="decimal" value="${f(c.offX)}"></div><div><label for="a_oy">Mover para baixo (mm)</label><input id="a_oy" inputmode="decimal" value="${f(c.offY)}"></div></div>
-    <p class="etq-note">Se a impressora imprimir torto para um lado, use o "mover" (número negativo vai para o outro lado, ex.: -1,5).</p>
+</div>
     <h3>Embalagens e validade</h3><p class="etq-note" style="margin-top:0">Uma por linha: nome ; dias. Ex.: Papel grau cirúrgico ; 30. Os prazos iniciais são exemplos: use os do protocolo validado da instituição.</p>
     <textarea id="a_emb" class="etq-ta">${esc(CFG.emb.map(e=>e.nome+' ; '+e.dias).join('\n'))}</textarea>
     <label for="a_url">Endereço usado no QR Code (deixe vazio para o automático)</label><input id="a_url" inputmode="url" value="${esc(CFG.url||'')}" placeholder="${esc(location.origin+location.pathname)}"></div>
@@ -636,22 +666,92 @@ function vAjustes(){
      <div><label for="a_tm">Métodos de termodesinfecção (pedem o lote) e validade de cada um</label><textarea id="a_tm" class="etq-ta">${esc(metsTxt(CFG.ter.mets))}</textarea></div>
      <div><label for="a_dd">Validade padrão da desinfecção (dias), para método sem prazo</label><input id="a_dd" inputmode="numeric" value="${esc(d.dias)}"></div><div><label for="a_td">Validade padrão da termodesinfecção (dias), para método sem prazo</label><input id="a_td" inputmode="numeric" value="${esc(CFG.ter.dias)}"></div>
      <div><label for="a_acd">Ácido peracético: validade da solução após a diluição (dias)</label><input id="a_acd" inputmode="numeric" value="${esc(CFG.acido.dias)}"></div><div><label for="a_aca">Ácido peracético: avisar a troca quantas horas antes</label><input id="a_aca" inputmode="numeric" value="${esc(CFG.acido.aviso)}"></div></div>
-    <h3>Tamanho e rolo</h3><p class="etq-note" style="margin-top:0">Largura e altura vazias: usa o mesmo tamanho do preparo.</p><div class="g">
-     <div><label for="a_dlp">Tamanhos comuns</label>${pre('a_dlp',d.lw,d.lh)}</div>
-     <div><label for="a_dw">Largura (mm)</label><input id="a_dw" inputmode="decimal" value="${f(d.lw)}" placeholder="igual ao preparo"></div><div><label for="a_dh">Altura (mm)</label><input id="a_dh" inputmode="decimal" value="${f(d.lh)}" placeholder="igual ao preparo"></div>
-     <div><label for="a_dmx">Margem nas laterais (mm)</label><input id="a_dmx" inputmode="decimal" value="${f(d.mgX)}" placeholder="igual ao preparo"></div><div><label for="a_dmy">Margem em cima e embaixo (mm)</label><input id="a_dmy" inputmode="decimal" value="${f(d.mgY)}" placeholder="igual ao preparo"></div>
-     <div><label for="a_dox">Mover para a direita (mm)</label><input id="a_dox" inputmode="decimal" value="${f(d.offX)}" placeholder="igual ao preparo"></div><div><label for="a_doy">Mover para baixo (mm)</label><input id="a_doy" inputmode="decimal" value="${f(d.offY)}" placeholder="igual ao preparo"></div>
-     <div><label for="a_dc">Etiquetas lado a lado no rolo</label><select id="a_dc">${[1,2,3].map(n=>`<option value="${n}" ${+d.cols===n?'selected':''}>${n===1?'1 (uma por linha)':n+' colunas'}</option>`).join('')}</select></div>
-     <div><label for="a_dg">Espaço entre as colunas (mm)</label><input id="a_dg" inputmode="decimal" value="${f(d.gapX)}"></div>
-     <div><label for="a_dp">Largura do papel na impressora (mm)</label><input id="a_dp" inputmode="decimal" value="${f(d.pw)}" placeholder="automática"></div></div>
-    <label class="etq-chk"><input type="checkbox" id="a_df" ${d.fill!==false?'checked':''}> Completar a linha com cópias (ex.: 1 etiqueta sai repetida nas 3 colunas)</label></div>
+    </div>
+   <div class="card"><h2>Impressora Zebra e tamanho das etiquetas</h2>
+    <p class="etq-note" style="margin-top:0">Todas as medidas em milímetros. O desenho mostra, em tamanho proporcional, o que cada número muda. Depois de mexer, use <b>Imprimir teste de alinhamento</b> e confira na etiqueta real antes de salvar.</p>
+    <div class="g"><div><label for="a_tinta">Preto da impressão</label><select id="a_tinta">${[['normal','Normal'],['forte','Forte (recomendado para ribbon de cera)'],['extra','Extra forte']].map(([v,t])=>`<option value="${v}" ${(CFG.tinta||'forte')===v?'selected':''}>${t}</option>`).join('')}</select><div class="etq-note">Engrossa só as letras. QR Code e código de barras continuam exatos para a leitura.</div></div></div>
+
+    <h3 style="margin-top:14px">1 · Etiqueta do preparo (autoclave)</h3>
+    <div class="etq-zb"><div class="etq-zbd" id="z_cme"></div><div>
+     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"><button type="button" class="btn sec mini" id="z_mcme">Modelo pronto: Zebra 100 × 60 com indicador à esquerda</button></div>
+     <div class="g">
+      <div><label for="a_lp">Tamanhos comuns</label>${pre('a_lp',c.lw,c.lh)}</div><div></div>
+      <div><label for="a_lw">Largura da etiqueta</label><input id="a_lw" inputmode="decimal" value="${f(c.lw)}"></div><div><label for="a_lh">Altura da etiqueta</label><input id="a_lh" inputmode="decimal" value="${f(c.lh)}"></div>
+      <div><label for="a_ind">Faixa do indicador (rosa) — lado</label><select id="a_ind">${[['','Sem faixa'],['esq','Esquerda'],['dir','Direita'],['cima','Em cima'],['baixo','Embaixo']].map(([v,t])=>`<option value="${v}" ${(c.ind||'')===v?'selected':''}>${t}</option>`).join('')}</select></div>
+      <div><label for="a_indmm">Faixa do indicador — largura</label><input id="a_indmm" inputmode="decimal" value="${f(c.indMm)}"><div class="etq-note">Meça da borda da etiqueta até o fim do rosa e do texto ISO.</div></div>
+      <div><label for="a_mx">Margem nas laterais</label><input id="a_mx" inputmode="decimal" value="${f(c.mgX)}"></div><div><label for="a_my">Margem em cima e embaixo</label><input id="a_my" inputmode="decimal" value="${f(c.mgY)}"></div>
+      <div><label for="a_ox">Mover tudo para a direita</label><input id="a_ox" inputmode="decimal" value="${f(c.offX)}"></div><div><label for="a_oy">Mover tudo para baixo</label><input id="a_oy" inputmode="decimal" value="${f(c.offY)}"></div></div>
+     <p class="etq-note">"Mover": use quando a impressão sair deslocada. Número negativo move para o outro lado (ex.: -1,5).</p>
+     <button type="button" class="btn sec mini" id="z_tcme">Imprimir teste de alinhamento (preparo)</button></div></div>
+
+    <h3 style="margin-top:18px">2 · Etiqueta da desinfecção e da termo</h3>
+    <div class="etq-zb"><div class="etq-zbd" id="z_des"></div><div>
+     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"><button type="button" class="btn sec mini" id="z_mdes">Modelo pronto: Zebra 33 × 20 · 3 colunas iguais</button></div>
+     <div class="g">
+      <div><label for="a_dlp">Tamanhos comuns</label>${pre('a_dlp',d.lw,d.lh)}</div><div></div>
+      <div><label for="a_dw">Largura de cada etiqueta</label><input id="a_dw" inputmode="decimal" value="${f(d.lw)}" placeholder="igual ao preparo"></div><div><label for="a_dh">Altura de cada etiqueta</label><input id="a_dh" inputmode="decimal" value="${f(d.lh)}" placeholder="igual ao preparo"></div>
+      <div><label for="a_dmx">Margem nas laterais</label><input id="a_dmx" inputmode="decimal" value="${f(d.mgX)}" placeholder="igual ao preparo"></div><div><label for="a_dmy">Margem em cima e embaixo</label><input id="a_dmy" inputmode="decimal" value="${f(d.mgY)}" placeholder="igual ao preparo"></div>
+      <div><label for="a_dc">Etiquetas lado a lado no rolo</label><select id="a_dc">${[1,2,3].map(n=>`<option value="${n}" ${+d.cols===n?'selected':''}>${n===1?'1 (uma por linha)':n+' colunas'}</option>`).join('')}</select></div>
+      <div><label for="a_dg">Espaço entre as etiquetas</label><input id="a_dg" inputmode="decimal" value="${f(d.gapX)}"></div>
+      <div><label for="a_dp">Largura total do papel (rolo)</label><input id="a_dp" inputmode="decimal" value="${f(d.pw)}" placeholder="automática"><div class="etq-note">A largura do papel de fundo, de uma borda à outra.</div></div>
+      <div><label for="a_di">Onde começa a 1ª etiqueta</label><input id="a_di" inputmode="decimal" value="${f(d.ini)}" placeholder="centralizar"><div class="etq-note">Distância da borda esquerda do papel. Vazio = centraliza.</div></div>
+      <div><label for="a_dox">Mover o texto para a direita</label><input id="a_dox" inputmode="decimal" value="${f(d.offX)}" placeholder="igual ao preparo"></div><div><label for="a_doy">Mover o texto para baixo</label><input id="a_doy" inputmode="decimal" value="${f(d.offY)}" placeholder="igual ao preparo"></div></div>
+     <label class="etq-chk"><input type="checkbox" id="a_df" ${d.fill!==false?'checked':''}> Sempre preencher a fileira com etiquetas iguais (1 emissão = 3 etiquetas iguais lado a lado)</label>
+     <button type="button" class="btn sec mini" id="z_tdes">Imprimir teste de alinhamento (desinfecção)</button></div></div>
+
+    <details style="margin-top:14px"><summary><b>Como configurar a Zebra (fazer uma vez em cada computador)</b></summary><ol class="etq-note" style="line-height:1.6">
+     <li>No Windows, abra <b>Impressoras</b> → a Zebra → <b>Preferências de impressão</b> → <b>Papel/Estoque</b> (Stock). Crie um tamanho com a medida da etiqueta: <b>100 × 60</b> para o preparo; para a desinfecção, a <b>largura total do rolo × 20</b> (ex.: 106 × 20).</li>
+     <li>Em <b>Opções</b>: método <b>Transferência térmica</b> (ribbon de cera). <b>Escurecimento (Darkness)</b> entre 20 e 25 e <b>velocidade</b> de 2 a 3 pol/s: ribbon de cera fica mais preto com velocidade baixa.</li>
+     <li>Na janela de impressão do Chrome, escolha a Zebra e, em <b>Mais configurações</b>: Tamanho do papel = o tamanho criado, <b>Margens = Nenhuma</b>, <b>Escala = Padrão</b> (nunca "Ajustar"), e desmarque <b>Cabeçalhos e rodapés</b>.</li>
+     <li>Imprima o <b>teste de alinhamento</b>. A moldura tem que cair na borda da etiqueta. Se sair deslocada, ajuste o "mover" ou o "onde começa a 1ª etiqueta" e imprima o teste de novo.</li>
+     <li>A folha A4 dos ciclos vai para a impressora comum: confira a impressora escolhida antes de imprimir, porque o Chrome lembra da última usada.</li></ol></details>
+   </div>
    <div id="msg"></div><button class="btn" type="button" id="a_salvar" style="width:100%;margin-bottom:14px">Salvar ajustes</button>
    <div class="card"><h2>Uso do plano gratuito</h2><p class="etq-note" style="margin-top:0">Mostra só o que o módulo Etiquetas gravou (cada emissão = 2 gravações). O plano gratuito permite ${LIMITE_GRAV.toLocaleString('pt-BR')} gravações por dia, somando todos os módulos. O número exato de tudo fica no console do Firebase → Firestore → Uso.</p>
     <button class="btn sec mini" type="button" id="a_uso">Ver os últimos 7 dias</button><div class="tw" id="a_usoT"></div></div>
    <div class="card"><h2>Limpeza a cada 6 meses</h2><p class="etq-note" style="margin-top:0">Antes de limpar, exporte cada dia pelo Histórico (CSV). A exclusão dos registros antigos é feita pelo administrador no console do Firebase, junto com a limpeza dos ciclos.</p></div>`;
   const liga=(sel,w,h)=>$(sel).onchange=()=>{const v=$(sel).value;if(v){const[a,b]=v.split('×').map(s=>s.trim());$(w).value=a;$(h).value=b}else{$(w).value='';$(h).value=''}};
   liga('a_lp','a_lw','a_lh');liga('a_dlp','a_dw','a_dh');
+  const ids=['a_lw','a_lh','a_ind','a_indmm','a_mx','a_my','a_ox','a_oy','a_tinta','a_dw','a_dh','a_dmx','a_dmy','a_dc','a_dg','a_dp','a_di','a_dox','a_doy','a_df','a_lp','a_dlp'];
+  ids.forEach(i=>{const e=$(i);if(e){e.addEventListener('input',desenhaZ);e.addEventListener('change',desenhaZ)}});
+  const poe=(o)=>{Object.entries(o).forEach(([i,v])=>{const e=$(i);if(!e)return;if(e.type==='checkbox')e.checked=!!v;else e.value=String(v).replace('.',',')});desenhaZ();say('Modelo preenchido. Imprima o teste de alinhamento e, se estiver certo, clique em Salvar ajustes.','o')};
+  $('z_mcme').onclick=()=>poe({a_lp:'100 × 60',a_lw:100,a_lh:60,a_ind:'esq',a_indmm:7,a_mx:2,a_my:1.5,a_ox:0,a_oy:0});
+  $('z_mdes').onclick=()=>poe({a_dlp:'33 × 20',a_dw:33,a_dh:20,a_dmx:1,a_dmy:1,a_dc:3,a_dg:2,a_dp:106,a_di:'',a_dox:0,a_doy:0,a_df:true});
+  $('z_tcme').onclick=async()=>{try{await libs()}catch(e){}const sz=tam('cme',cfgTela());imprime([moldura(lblCal(sz,'PREPARO'),sz)],sz)};
+  $('z_tdes').onclick=async()=>{try{await libs()}catch(e){}const sz=tam('des',cfgTela());imprime(Array.from({length:sz.cols},(_,i)=>moldura(lblCal(sz,'COL. '+(i+1)),sz)),sz)};
+  desenhaZ();
   $('a_salvar').onclick=salvaAjustes;$('a_uso').onclick=uso}
+// Configuração como está na tela (antes de salvar), para o desenho e para o teste
+function cfgTela(){const g=i=>($(i)?$(i).value.trim():''),n=v=>v===''?'':num(v);
+  return{...CFG,tinta:g('a_tinta')||CFG.tinta,
+    cme:{...CFG.cme,lw:n(g('a_lw')),lh:n(g('a_lh')),mgX:n(g('a_mx')),mgY:n(g('a_my')),offX:n(g('a_ox')),offY:n(g('a_oy')),ind:g('a_ind'),indMm:n(g('a_indmm'))},
+    des:{...CFG.des,lw:n(g('a_dw')),lh:n(g('a_dh')),mgX:n(g('a_dmx')),mgY:n(g('a_dmy')),offX:n(g('a_dox')),offY:n(g('a_doy')),cols:+g('a_dc')||1,gapX:n(g('a_dg'))||0,pw:n(g('a_dp')),ini:n(g('a_di')),fill:$('a_df')?$('a_df').checked:true}}}
+const AMOSTRA={cme:()=>({tipo:'CME',item:'Cateterismo Vesical',cod:'123',setor:'Centro Cirúrgico',est:now(),val:now()+90*864e5,auto:'AUTO 1',lote:32531,met:'Vapor',emb:'SMS / TNT',pecas:124,resp:'Kauan Chaves',code:'CME-261223-0001'}),
+  des:()=>({tipo:'TER',met:'Termodesinfectora — ciclo Anestesia',est:now(),val:now()+30*864e5,auto:'Termo 01',lote:17695,resp:'Kauan Chaves',code:'TER-261223-0001'})};
+function desenhaZ(){const zc=$('z_cme'),zd=$('z_des');if(!zc||!zd)return;
+  const old=CFG.tinta;const cf=cfgTela();CFG.tinta=cf.tinta;
+  try{
+    const sc=tam('cme',cf),a=area(sc);
+    zc.innerHTML=guias(moldura(lblCME(AMOSTRA.cme(),sc),sc,true),sc,a)+`<div class="etq-note">Etiqueta ${fm(sc.W)} × ${fm(sc.H)} mm · área de impressão ${fm(a.w)} × ${fm(a.h)} mm${sc.indMm&&sc.ind?' · faixa do indicador: '+fm(sc.indMm)+' mm':''}</div>`;
+    const sd=tam('des',cf),ad=area(sd),tot=sd.cols*sd.W+(sd.cols-1)*sd.gapX,pw=sd.pw||tot,ini=isNaN(sd.ini)?Math.max(0,(pw-tot)/2):sd.ini,one=moldura(lblDES(AMOSTRA.des(),sd),sd,false);
+    let lab='';for(let i=0;i<sd.cols;i++){const x=ini+i*(sd.W+sd.gapX);lab+=`<rect x="${f2(x)}" y="0" width="${f2(sd.W)}" height="${f2(sd.H)}" rx="1.2" fill="#fff" stroke="#e07b00" stroke-width=".35"/>`+one.replace('<svg ',`<svg x="${f2(x)}" y="0" `).replace(/width="[\d.]+mm" height="[\d.]+mm"/,`width="${f2(sd.W)}" height="${f2(sd.H)}"`)+`<rect x="${f2(x+ad.x0)}" y="${f2(ad.y0)}" width="${f2(ad.w)}" height="${f2(ad.h)}" fill="none" stroke="#1565c0" stroke-width=".15" stroke-dasharray=".6 .5"/>`}
+    const fora=ini+tot>pw+0.01;
+    zd.innerHTML=`<svg xmlns="http://www.w3.org/2000/svg" width="100%" viewBox="-1 -1 ${f2(pw+2)} ${f2(sd.H+2)}"><rect x="0" y="0" width="${f2(pw)}" height="${f2(sd.H)}" fill="#d9dde3"/>${lab}</svg>`+
+      `<div class="etq-note">Papel de ${fm(pw)} mm · ${sd.cols} etiqueta(s) de ${fm(sd.W)} × ${fm(sd.H)} mm · 1ª começa a ${fm(ini)} mm · espaço de ${fm(sd.gapX)} mm · área de impressão ${fm(ad.w)} × ${fm(ad.h)} mm</div>`+
+      (fora?'<div class="etq-wr" style="margin-top:6px">As etiquetas passam da largura do papel. Diminua o espaço ou o início, ou aumente a largura do papel.</div>':'');
+  }catch(e){zc.textContent='Confira os números.'}
+  CFG.tinta=old}
+const fm=x=>String(Math.round(x*100)/100).replace('.',',');
+// Desenho da área de impressão (linha azul tracejada), só na tela de ajustes
+function guias(svg,sz,a){return svg.replace('</svg>',`<rect x="${f2(a.x0)}" y="${f2(a.y0)}" width="${f2(a.w)}" height="${f2(a.h)}" fill="none" stroke="#1565c0" stroke-width=".25" stroke-dasharray="1 .8"/></svg>`)}
+// Teste de alinhamento: moldura na borda da etiqueta, área de impressão e cruz no centro
+function lblCal(sz,nome){const a=area(sz),W=sz.W,H=sz.H,e=Math.min(.35,W/80);let o='';
+  o+=`<rect x="${f2(e/2+.3)}" y="${f2(e/2+.3)}" width="${f2(W-e-.6)}" height="${f2(H-e-.6)}" fill="none" stroke="#000" stroke-width="${f2(e)}"/>`;
+  o+=`<rect x="${f2(a.x0)}" y="${f2(a.y0)}" width="${f2(a.w)}" height="${f2(a.h)}" fill="none" stroke="#000" stroke-width="${f2(e*.6)}" stroke-dasharray="1 .8"/>`;
+  o+=`<path d="M${f2(W/2-2)} ${f2(H/2)}h4M${f2(W/2)} ${f2(H/2-2)}v4" stroke="#000" stroke-width="${f2(e*.7)}"/>`;
+  const fs=Math.max(1.6,Math.min(3.2,a.h/6));o+=T(a.x0+.6,a.y0+fs+.4,nome+' '+fm(W)+'×'+fm(H),fs,800,a.w-1.2);
+  if(a.h>12)o+=T(a.x0+.6,a.y0+a.h-.8,'Moldura na borda = alinhado',fs*.7,700,a.w-1.2);
+  return o}
 async function salvaAjustes(){if(bloqTeste())return;
   const g=i=>$(i).value.trim(),nn=(i,min,max,opt)=>{const v=g(i);if(v===''&&opt)return'';const x=num(v);if(isNaN(x)||x<min||x>max)throw new Error('Confira o campo "'+(document.querySelector(`label[for="${i}"]`)||{}).textContent+'"');return x};
   try{
@@ -661,8 +761,9 @@ async function salvaAjustes(){if(bloqTeste())return;
     const vmet={...LD.val,...LT.val};
     const dW=nn('a_dw',20,150,true),dH=nn('a_dh',10,150,true);if((dW==='')!==(dH===''))throw new Error('Na desinfecção, preencha largura e altura, ou deixe as duas vazias.');
     const novo={head:g('a_head')||DEF.head,qr:$('a_qr').checked,autoImp:$('a_imp').checked,useVal:true,url:g('a_url'),emb,
-      cme:{lw:nn('a_lw',20,150),lh:nn('a_lh',10,150),mgX:nn('a_mx',0,20),mgY:nn('a_my',0,20),offX:nn('a_ox',-20,20),offY:nn('a_oy',-20,20)},
-      des:{lw:dW,lh:dH,mgX:nn('a_dmx',0,20,true),mgY:nn('a_dmy',0,20,true),offX:nn('a_dox',-20,20,true),offY:nn('a_doy',-20,20,true),cols:+$('a_dc').value,gapX:nn('a_dg',0,30,true)||0,pw:nn('a_dp',20,300,true),fill:$('a_df').checked,mets:dm,dias:Math.round(nn('a_dd',0,3650))},
+      tinta:['normal','forte','extra'].includes(g('a_tinta'))?g('a_tinta'):'forte',
+      cme:{lw:nn('a_lw',20,150),lh:nn('a_lh',10,150),mgX:nn('a_mx',0,20),mgY:nn('a_my',0,20),offX:nn('a_ox',-20,20),offY:nn('a_oy',-20,20),ind:['esq','dir','cima','baixo'].includes(g('a_ind'))?g('a_ind'):'',indMm:g('a_ind')?nn('a_indmm',0,40):0},
+      des:{lw:dW,lh:dH,mgX:nn('a_dmx',0,20,true),mgY:nn('a_dmy',0,20,true),offX:nn('a_dox',-20,20,true),offY:nn('a_doy',-20,20,true),cols:+$('a_dc').value,gapX:nn('a_dg',0,30,true)||0,pw:nn('a_dp',20,300,true),ini:nn('a_di',0,100,true),fill:$('a_df').checked,mets:dm,dias:Math.round(nn('a_dd',0,3650))},
       ter:{mets:tm,dias:Math.round(nn('a_td',0,3650))},valMet:vmet,acido:{dias:Math.round(nn('a_acd',1,365)),aviso:nn('a_aca',0,72)},porUlt:ME.mat};
     say('Salvando…','o');await setDoc(doc(db,C.cfg,'geral'),novo);CFG=mescla(DEF,novo);guardaLocal();say('Ajustes salvos. Valem para todos os computadores na próxima vez que o módulo for aberto.','o');
   }catch(e){say(e.code?'Não foi possível salvar: '+e.code:e.message)}}

@@ -136,10 +136,11 @@ async function nomeDe(m){m=String(m||'').trim();if(!m)return'';if(ME&&m===ME.mat
 function tam(k,cf){
   cf=cf||CFG;const c=cf.cme,d=cf.des,u=(v,b)=>{const x=num(v);return isNaN(x)?b:x};
   const W=u(c.lw,100),H=u(c.lh,60),base={W,H,mgX:u(c.mgX,3),mgY:u(c.mgY,1),offX:u(c.offX,0),offY:u(c.offY,0),cols:1,gapX:0,pw:0,ini:NaN,fill:false,ind:'',indMm:0};
-  if(k!=='des')return{...base,ind:['esq','dir','cima','baixo'].includes(c.ind)?c.ind:'',indMm:Math.max(0,u(c.indMm,0))};
+  const pc=(v)=>{const x=u(v,100);return Math.max(50,Math.min(160,x))/100};
+  if(k!=='des')return{...base,fk:pc(c.fonte),fd:pc(c.fonteD),ind:['esq','dir','cima','baixo'].includes(c.ind)?c.ind:'',indMm:Math.max(0,u(c.indMm,0))};
   const dW=u(d.lw,NaN),dH=u(d.lh,NaN),own=!isNaN(dW)&&!isNaN(dH);
   return{W:own?dW:W,H:own?dH:H,mgX:u(d.mgX,base.mgX),mgY:u(d.mgY,base.mgY),offX:u(d.offX,base.offX),offY:u(d.offY,base.offY),
-    cols:Math.max(1,Math.min(3,Math.round(u(d.cols,1)))),gapX:u(d.gapX,0),pw:u(d.pw,0),ini:u(d.ini,NaN),fill:d.fill!==false,ind:'',indMm:0}}
+    cols:Math.max(1,Math.min(3,Math.round(u(d.cols,1)))),gapX:u(d.gapX,0),pw:u(d.pw,0),ini:u(d.ini,NaN),fill:d.fill!==false,ind:'',indMm:0,fk:pc(d.fonte),fd:pc(d.fonteD)}}
 // Área onde pode imprimir: tira as margens e a faixa do indicador
 function area(sz){let x0=sz.mgX,y0=sz.mgY,w=sz.W-2*sz.mgX,h=sz.H-2*sz.mgY;const m=sz.indMm||0;
   if(m>0){if(sz.ind==='esq'){x0+=m;w-=m}else if(sz.ind==='dir')w-=m;else if(sz.ind==='cima'){y0+=m;h-=m}else if(sz.ind==='baixo')h-=m}
@@ -150,7 +151,9 @@ const TINTA={normal:0,forte:.07,extra:.13};
 // ---------- Desenho da etiqueta (SVG em milímetros: nítido na impressora térmica) ----------
 const SANS='Arial,Helvetica,sans-serif',MONO='Consolas,"Courier New",monospace';
 const f2=x=>(+x).toFixed(2);
-function T(x,y,t,fs,wt,maxW,anchor,fam){t=String(t??'');fam=fam||SANS;
+let FK=1,FD=1; // tamanho das letras e do destaque da etiqueta que está sendo desenhada
+const usaFonte=sz=>{FK=sz&&sz.fk||1;FD=sz&&sz.fd||1};
+function T(x,y,t,fs,wt,maxW,anchor,fam){t=String(t??'');fam=fam||SANS;fs*=FK;
   const est=t.length*fs*(fam===MONO?0.6:0.54)*(wt>=700?1.06:1),fit=maxW&&est>maxW?` textLength="${f2(maxW)}" lengthAdjust="spacingAndGlyphs"`:'';
   return `<text x="${f2(x)}" y="${f2(y)}" font-size="${f2(fs)}" font-weight="${wt||400}" font-family='${fam}' text-anchor="${anchor||'start'}"${fit}>${esc(t)}</text>`}
 function quebra(t,fs,maxW,max){const w=String(t||'').split(/\s+/).filter(Boolean),out=[];let l='';const cw=fs*0.57;
@@ -178,15 +181,15 @@ function moldura(inner,sz,prev){
 // Linhas "rótulo: valor" que se ajustam ao espaço que sobrar
 function linhas(rows,x,y,w,yMax,s,mx){
   let o='';if(!rows.length)return o;const rh=Math.min((mx||4.7)*s,(yMax-y)/rows.length),fv=rh*0.74,fl=rh*0.56,lw=Math.min(w*0.34,19*s);
-  rows.forEach((r,i)=>{const yy=y+rh*(i+0.82),big=r[2];o+=T(x,yy,r[0],fl,400,lw-1);o+=T(x+lw,yy,r[1],big?fv*1.12:fv,big?800:700,w-lw)});return o}
+  rows.forEach((r,i)=>{const yy=y+rh*(i+0.82),big=r[2];o+=T(x,yy,r[0],fl,400,lw-1);o+=T(x+lw,yy,r[1],big?fv*1.12*FD/FK:fv,big?800:700,w-lw)});return o}
 function lblCME(r,sz){
-  const{x0,y0,w,h}=area(sz),s=Math.min(w/94,h/58);let o='';
+  const{x0,y0,w,h}=area(sz),s=Math.min(w/94,h/58);let o='';usaFonte(sz);
   const hy=y0+3.9*s;o+=T(x0,hy,TST()?'TESTE · NÃO USAR':CFG.head,3.3*s,700,w*0.6);o+=T(x0+w,hy,r.code||'PRÉVIA',3.3*s,700,w*0.38,'end',MONO);
   o+=`<rect x="${f2(x0)}" y="${f2(hy+1.1*s)}" width="${f2(w)}" height="${f2(.5*s)}"/>`;
   const top=hy+2.4*s,qs=CFG.qr?Math.min(h*0.5,w*0.3):0,tw=w-(qs?qs+2*s:0);
   if(qs){o+=qrSvg(qrTexto(r),x0+w-qs,top,qs);o+=T(x0+w-qs/2,top+qs+2.6*s,'Consulta',2.2*s,400,qs,'middle')}
-  const nfs=4.9*s,nl=quebra(r.item||'— escolha o material —',nfs,tw,2);let y=top+nfs*0.95;
-  nl.forEach((l,i)=>{o+=T(x0,y+i*nfs*1.08,l,nfs,800,tw)});y+=(nl.length-1)*nfs*1.08+1.4*s;
+  const nfs=4.9*s*FD,nl=quebra(r.item||'— escolha o material —',nfs,tw,2);let y=top+nfs*0.95;
+  nl.forEach((l,i)=>{o+=T(x0,y+i*nfs*1.08,l,nfs/FK,800,tw)});y+=(nl.length-1)*nfs*1.08+1.4*s;
   const bh=6.4*s,by=y0+h-bh-2.7*s;
   const rows=[['Processo',fDT(r.est)]];
   if(CFG.useVal&&r.val)rows.push(['Validade',fD(r.val),1]);
@@ -195,7 +198,7 @@ function lblCME(r,sz){
   if(r.cod){o+=barSvg(r.cod,x0,by,Math.min(tw*0.62,48*s),bh);o+=T(x0,by+bh+2.4*s,'Item nº '+r.cod+(r.setor?' · '+r.setor:''),2.3*s,400,tw)}
   return o}
 function lblDES(r,sz){
-  const{x0,y0,w,h}=area(sz);if(h<=26||w<=40)return lblDESmini(r,sz);
+  const{x0,y0,w,h}=area(sz);usaFonte(sz);if(h<=26||w<=40)return lblDESmini(r,sz);
   const s=Math.min(w/74,h/44),ter=r.tipo==='TER';let o='';
   const hy=y0+3.9*s,pn=ter?'TERMODESINFECÇÃO':'DESINFECÇÃO';
   o+=T(x0+w,hy,pn,3.3*s,800,w*0.62,'end');o+=T(x0,hy,TST()?'TESTE · NÃO USAR':(CFG.head.split('·')[0]||'CME').trim(),3.3*s,700,w*0.34);
@@ -223,7 +226,7 @@ function lblDESmini(r,sz){
   // data
   a=L(2.7);o+=T(x0,a+2.15*k,(ter?'Termo ':'Desinf. ')+fDc(r.est),2.2*k,700,w);
   // validade (grande)
-  a=L(4.3);const vt=r.val?(r.valH?fDc(r.val):fD(r.val)):'—';o+=T(x0,a+3.05*k,'VAL.',1.75*k,800,w*0.2);o+=T(x0+w*0.21,a+3.45*k,vt,3.6*k,900,w*0.79);
+  a=L(4.3);const vt=r.val?(r.valH?fDc(r.val):fD(r.val)):'—';o+=T(x0,a+3.05*k,'VAL.',1.75*k,800,w*0.2);o+=T(x0+w*0.21,a+3.45*k,vt,3.6*k*FD/FK,900,w*0.79);
   // método
   a=L(2.6);o+=T(x0,a+2.05*k,ac?'Ác. peracético · L.'+(ac.lote||'—'):metCurto(r.met)||'—',2.15*k,700,w);
   // responsável (+ lote da termo ou dados da diluição do ácido)
@@ -232,11 +235,11 @@ function lblDESmini(r,sz){
   if(l2)o+=T(x0,a+4.75*k,l2,2.15*k,ter?800:700,w);
   return o}
 function lblFixa(c,sz){
-  const{x0,y0,w,h}=area(sz),s=Math.min(w/94,h/58);let o='';
+  const{x0,y0,w,h}=area(sz),s=Math.min(w/94,h/58);let o='';usaFonte(sz);
   const hy=y0+3.9*s;o+=T(x0,hy,'CME · ETIQUETA FIXA DO MATERIAL',3.1*s,700,w);
   o+=`<rect x="${f2(x0)}" y="${f2(hy+1.1*s)}" width="${f2(w)}" height="${f2(.5*s)}"/>`;
-  const nfs=5.6*s,nl=quebra(c.item,nfs,w,2);let y=hy+2.6*s+nfs*0.95;
-  nl.forEach((l,i)=>{o+=T(x0,y+i*nfs*1.08,l,nfs,800,w)});y+=(nl.length-1)*nfs*1.08+4*s;
+  const nfs=5.6*s*FD,nl=quebra(c.item,nfs,w,2);let y=hy+2.6*s+nfs*0.95;
+  nl.forEach((l,i)=>{o+=T(x0,y+i*nfs*1.08,l,nfs/FK,800,w)});y+=(nl.length-1)*nfs*1.08+4*s;
   if(c.setor)o+=T(x0,y,'Setor: '+c.setor,3.2*s,600,w);
   const bh=Math.min(15*s,h*0.3),by=y0+h-bh-4.4*s;o+=barSvg(c.codigo,x0,by,Math.min(w*0.8,70*s),bh);
   o+=T(x0,by+bh+3.6*s,'Nº '+c.codigo,3.4*s,700,w,'start',MONO);return o}
@@ -680,7 +683,9 @@ function vAjustes(){
       <div><label for="a_ind">Faixa do indicador (rosa) — lado</label><select id="a_ind">${[['','Sem faixa'],['esq','Esquerda'],['dir','Direita'],['cima','Em cima'],['baixo','Embaixo']].map(([v,t])=>`<option value="${v}" ${(c.ind||'')===v?'selected':''}>${t}</option>`).join('')}</select></div>
       <div><label for="a_indmm">Faixa do indicador — largura</label><input id="a_indmm" inputmode="decimal" value="${f(c.indMm)}"><div class="etq-note">Meça da borda da etiqueta até o fim do rosa e do texto ISO.</div></div>
       <div><label for="a_mx">Margem nas laterais</label><input id="a_mx" inputmode="decimal" value="${f(c.mgX)}"></div><div><label for="a_my">Margem em cima e embaixo</label><input id="a_my" inputmode="decimal" value="${f(c.mgY)}"></div>
+      <div><label for="a_fk">Tamanho das letras</label><select id="a_fk">${[70,75,80,85,90,95,100,105,110,115,120,125,130,140].map(n=>`<option value="${n}" ${(+(c.fonte)||100)===n?'selected':''}>${n}%${n===100?' (padrão)':''}</option>`).join('')}</select></div><div><label for="a_fd">Tamanho do destaque (nome do material e validade)</label><select id="a_fd">${[70,75,80,85,90,95,100,105,110,115,120,125,130,140].map(n=>`<option value="${n}" ${(+(c.fonteD)||100)===n?'selected':''}>${n}%${n===100?' (padrão)':''}</option>`).join('')}</select></div>
       <div><label for="a_ox">Mover tudo para a direita</label><input id="a_ox" inputmode="decimal" value="${f(c.offX)}"></div><div><label for="a_oy">Mover tudo para baixo</label><input id="a_oy" inputmode="decimal" value="${f(c.offY)}"></div></div>
+     <p class="etq-note">Letras: confira no desenho se nada ficou encavalado. Se uma palavra não couber, o sistema aperta só aquela linha.</p>
      <p class="etq-note">"Mover": use quando a impressão sair deslocada. Número negativo move para o outro lado (ex.: -1,5).</p>
      <button type="button" class="btn sec mini" id="z_tcme">Imprimir teste de alinhamento (preparo)</button></div></div>
 
@@ -695,6 +700,7 @@ function vAjustes(){
       <div><label for="a_dg">Espaço entre as etiquetas</label><input id="a_dg" inputmode="decimal" value="${f(d.gapX)}"></div>
       <div><label for="a_dp">Largura total do papel (rolo)</label><input id="a_dp" inputmode="decimal" value="${f(d.pw)}" placeholder="automática"><div class="etq-note">A largura do papel de fundo, de uma borda à outra.</div></div>
       <div><label for="a_di">Onde começa a 1ª etiqueta</label><input id="a_di" inputmode="decimal" value="${f(d.ini)}" placeholder="centralizar"><div class="etq-note">Distância da borda esquerda do papel. Vazio = centraliza.</div></div>
+      <div><label for="a_dfk">Tamanho das letras</label><select id="a_dfk">${[70,75,80,85,90,95,100,105,110,115,120,125,130,140].map(n=>`<option value="${n}" ${(+(d.fonte)||100)===n?'selected':''}>${n}%${n===100?' (padrão)':''}</option>`).join('')}</select></div><div><label for="a_dfd">Tamanho do destaque (validade)</label><select id="a_dfd">${[70,75,80,85,90,95,100,105,110,115,120,125,130,140].map(n=>`<option value="${n}" ${(+(d.fonteD)||100)===n?'selected':''}>${n}%${n===100?' (padrão)':''}</option>`).join('')}</select></div>
       <div><label for="a_dox">Mover o texto para a direita</label><input id="a_dox" inputmode="decimal" value="${f(d.offX)}" placeholder="igual ao preparo"></div><div><label for="a_doy">Mover o texto para baixo</label><input id="a_doy" inputmode="decimal" value="${f(d.offY)}" placeholder="igual ao preparo"></div></div>
      <label class="etq-chk"><input type="checkbox" id="a_df" ${d.fill!==false?'checked':''}> Sempre preencher a fileira com etiquetas iguais (1 emissão = 3 etiquetas iguais lado a lado)</label>
      <button type="button" class="btn sec mini" id="z_tdes">Imprimir teste de alinhamento (desinfecção)</button></div></div>
@@ -712,11 +718,11 @@ function vAjustes(){
    <div class="card"><h2>Limpeza a cada 6 meses</h2><p class="etq-note" style="margin-top:0">Antes de limpar, exporte cada dia pelo Histórico (CSV). A exclusão dos registros antigos é feita pelo administrador no console do Firebase, junto com a limpeza dos ciclos.</p></div>`;
   const liga=(sel,w,h)=>$(sel).onchange=()=>{const v=$(sel).value;if(v){const[a,b]=v.split('×').map(s=>s.trim());$(w).value=a;$(h).value=b}else{$(w).value='';$(h).value=''}};
   liga('a_lp','a_lw','a_lh');liga('a_dlp','a_dw','a_dh');
-  const ids=['a_lw','a_lh','a_ind','a_indmm','a_mx','a_my','a_ox','a_oy','a_tinta','a_dw','a_dh','a_dmx','a_dmy','a_dc','a_dg','a_dp','a_di','a_dox','a_doy','a_df','a_lp','a_dlp'];
+  const ids=['a_fk','a_fd','a_dfk','a_dfd','a_lw','a_lh','a_ind','a_indmm','a_mx','a_my','a_ox','a_oy','a_tinta','a_dw','a_dh','a_dmx','a_dmy','a_dc','a_dg','a_dp','a_di','a_dox','a_doy','a_df','a_lp','a_dlp'];
   ids.forEach(i=>{const e=$(i);if(e){e.addEventListener('input',desenhaZ);e.addEventListener('change',desenhaZ)}});
   const poe=(o)=>{Object.entries(o).forEach(([i,v])=>{const e=$(i);if(!e)return;if(e.type==='checkbox')e.checked=!!v;else e.value=String(v).replace('.',',')});desenhaZ();say('Modelo preenchido. Imprima o teste de alinhamento e, se estiver certo, clique em Salvar ajustes.','o')};
-  $('z_mcme').onclick=()=>poe({a_lp:'100 × 60',a_lw:100,a_lh:60,a_ind:'esq',a_indmm:7,a_mx:2,a_my:1.5,a_ox:0,a_oy:0});
-  $('z_mdes').onclick=()=>poe({a_dlp:'33 × 20',a_dw:33,a_dh:20,a_dmx:1,a_dmy:1,a_dc:3,a_dg:2,a_dp:106,a_di:'',a_dox:0,a_doy:0,a_df:true});
+  $('z_mcme').onclick=()=>poe({a_lp:'100 × 60',a_lw:100,a_lh:60,a_ind:'esq',a_indmm:7,a_mx:2,a_my:1.5,a_ox:0,a_oy:0,a_fk:100,a_fd:100});
+  $('z_mdes').onclick=()=>poe({a_dlp:'33 × 20',a_dw:33,a_dh:20,a_dmx:1,a_dmy:1,a_dc:3,a_dg:2,a_dp:106,a_di:'',a_dox:0,a_doy:0,a_df:true,a_dfk:100,a_dfd:100});
   $('z_tcme').onclick=async()=>{try{await libs()}catch(e){}const sz=tam('cme',cfgTela());imprime([moldura(lblCal(sz,'PREPARO'),sz)],sz)};
   $('z_tdes').onclick=async()=>{try{await libs()}catch(e){}const sz=tam('des',cfgTela());imprime(Array.from({length:sz.cols},(_,i)=>moldura(lblCal(sz,'COL. '+(i+1)),sz)),sz)};
   desenhaZ();
@@ -724,8 +730,8 @@ function vAjustes(){
 // Configuração como está na tela (antes de salvar), para o desenho e para o teste
 function cfgTela(){const g=i=>($(i)?$(i).value.trim():''),n=v=>v===''?'':num(v);
   return{...CFG,tinta:g('a_tinta')||CFG.tinta,
-    cme:{...CFG.cme,lw:n(g('a_lw')),lh:n(g('a_lh')),mgX:n(g('a_mx')),mgY:n(g('a_my')),offX:n(g('a_ox')),offY:n(g('a_oy')),ind:g('a_ind'),indMm:n(g('a_indmm'))},
-    des:{...CFG.des,lw:n(g('a_dw')),lh:n(g('a_dh')),mgX:n(g('a_dmx')),mgY:n(g('a_dmy')),offX:n(g('a_dox')),offY:n(g('a_doy')),cols:+g('a_dc')||1,gapX:n(g('a_dg'))||0,pw:n(g('a_dp')),ini:n(g('a_di')),fill:$('a_df')?$('a_df').checked:true}}}
+    cme:{...CFG.cme,lw:n(g('a_lw')),lh:n(g('a_lh')),mgX:n(g('a_mx')),mgY:n(g('a_my')),offX:n(g('a_ox')),offY:n(g('a_oy')),ind:g('a_ind'),indMm:n(g('a_indmm')),fonte:n(g('a_fk')),fonteD:n(g('a_fd'))},
+    des:{...CFG.des,lw:n(g('a_dw')),lh:n(g('a_dh')),mgX:n(g('a_dmx')),mgY:n(g('a_dmy')),offX:n(g('a_dox')),offY:n(g('a_doy')),cols:+g('a_dc')||1,gapX:n(g('a_dg'))||0,pw:n(g('a_dp')),ini:n(g('a_di')),fill:$('a_df')?$('a_df').checked:true,fonte:n(g('a_dfk')),fonteD:n(g('a_dfd'))}}}
 const AMOSTRA={cme:()=>({tipo:'CME',item:'Cateterismo Vesical',cod:'123',setor:'Centro Cirúrgico',est:now(),val:now()+90*864e5,auto:'AUTO 1',lote:32531,met:'Vapor',emb:'SMS / TNT',pecas:124,resp:'Kauan Chaves',code:'CME-261223-0001'}),
   des:()=>({tipo:'TER',met:'Termodesinfectora — ciclo Anestesia',est:now(),val:now()+30*864e5,auto:'Termo 01',lote:17695,resp:'Kauan Chaves',code:'TER-261223-0001'})};
 function desenhaZ(){const zc=$('z_cme'),zd=$('z_des');if(!zc||!zd)return;
@@ -745,7 +751,7 @@ const fm=x=>String(Math.round(x*100)/100).replace('.',',');
 // Desenho da área de impressão (linha azul tracejada), só na tela de ajustes
 function guias(svg,sz,a){return svg.replace('</svg>',`<rect x="${f2(a.x0)}" y="${f2(a.y0)}" width="${f2(a.w)}" height="${f2(a.h)}" fill="none" stroke="#1565c0" stroke-width=".25" stroke-dasharray="1 .8"/></svg>`)}
 // Teste de alinhamento: moldura na borda da etiqueta, área de impressão e cruz no centro
-function lblCal(sz,nome){const a=area(sz),W=sz.W,H=sz.H,e=Math.min(.35,W/80);let o='';
+function lblCal(sz,nome){FK=1;FD=1;const a=area(sz),W=sz.W,H=sz.H,e=Math.min(.35,W/80);let o='';
   o+=`<rect x="${f2(e/2+.3)}" y="${f2(e/2+.3)}" width="${f2(W-e-.6)}" height="${f2(H-e-.6)}" fill="none" stroke="#000" stroke-width="${f2(e)}"/>`;
   o+=`<rect x="${f2(a.x0)}" y="${f2(a.y0)}" width="${f2(a.w)}" height="${f2(a.h)}" fill="none" stroke="#000" stroke-width="${f2(e*.6)}" stroke-dasharray="1 .8"/>`;
   o+=`<path d="M${f2(W/2-2)} ${f2(H/2)}h4M${f2(W/2)} ${f2(H/2-2)}v4" stroke="#000" stroke-width="${f2(e*.7)}"/>`;
@@ -762,8 +768,8 @@ async function salvaAjustes(){if(bloqTeste())return;
     const dW=nn('a_dw',20,150,true),dH=nn('a_dh',10,150,true);if((dW==='')!==(dH===''))throw new Error('Na desinfecção, preencha largura e altura, ou deixe as duas vazias.');
     const novo={head:g('a_head')||DEF.head,qr:$('a_qr').checked,autoImp:$('a_imp').checked,useVal:true,url:g('a_url'),emb,
       tinta:['normal','forte','extra'].includes(g('a_tinta'))?g('a_tinta'):'forte',
-      cme:{lw:nn('a_lw',20,150),lh:nn('a_lh',10,150),mgX:nn('a_mx',0,20),mgY:nn('a_my',0,20),offX:nn('a_ox',-20,20),offY:nn('a_oy',-20,20),ind:['esq','dir','cima','baixo'].includes(g('a_ind'))?g('a_ind'):'',indMm:g('a_ind')?nn('a_indmm',0,40):0},
-      des:{lw:dW,lh:dH,mgX:nn('a_dmx',0,20,true),mgY:nn('a_dmy',0,20,true),offX:nn('a_dox',-20,20,true),offY:nn('a_doy',-20,20,true),cols:+$('a_dc').value,gapX:nn('a_dg',0,30,true)||0,pw:nn('a_dp',20,300,true),ini:nn('a_di',0,100,true),fill:$('a_df').checked,mets:dm,dias:Math.round(nn('a_dd',0,3650))},
+      cme:{lw:nn('a_lw',20,150),lh:nn('a_lh',10,150),mgX:nn('a_mx',0,20),mgY:nn('a_my',0,20),offX:nn('a_ox',-20,20),offY:nn('a_oy',-20,20),ind:['esq','dir','cima','baixo'].includes(g('a_ind'))?g('a_ind'):'',indMm:g('a_ind')?nn('a_indmm',0,40):0,fonte:nn('a_fk',50,160),fonteD:nn('a_fd',50,160)},
+      des:{lw:dW,lh:dH,mgX:nn('a_dmx',0,20,true),mgY:nn('a_dmy',0,20,true),offX:nn('a_dox',-20,20,true),offY:nn('a_doy',-20,20,true),cols:+$('a_dc').value,gapX:nn('a_dg',0,30,true)||0,pw:nn('a_dp',20,300,true),ini:nn('a_di',0,100,true),fonte:nn('a_dfk',50,160),fonteD:nn('a_dfd',50,160),fill:$('a_df').checked,mets:dm,dias:Math.round(nn('a_dd',0,3650))},
       ter:{mets:tm,dias:Math.round(nn('a_td',0,3650))},valMet:vmet,acido:{dias:Math.round(nn('a_acd',1,365)),aviso:nn('a_aca',0,72)},porUlt:ME.mat};
     say('Salvando…','o');await setDoc(doc(db,C.cfg,'geral'),novo);CFG=mescla(DEF,novo);guardaLocal();say('Ajustes salvos. Valem para todos os computadores na próxima vez que o módulo for aberto.','o');
   }catch(e){say(e.code?'Não foi possível salvar: '+e.code:e.message)}}
